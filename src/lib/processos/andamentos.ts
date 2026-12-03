@@ -48,9 +48,9 @@ export function normalizeAndamentoOrigem(value?: string | null): AndamentoOrigem
   return (ANDAMENTO_ORIGENS.includes(normalized as AndamentoOrigem) ? normalized : 'manual') as AndamentoOrigem
 }
 
-export function andamentoTipoPermitidoParaRole(role: UserRole, tipo: AndamentoTipo) {
-  if (role === 'estagiario') return tipo === 'observacao'
-  return ['administrativo', 'advogado', 'gerente', 'socio'].includes(role)
+// Estagiário lança qualquer tipo de andamento (liberado em 03/12/2026, pedido da Valéria). Excluir continua só do sócio.
+export function andamentoTipoPermitidoParaRole(role: UserRole, _tipo: AndamentoTipo) {
+  return ['estagiario', 'administrativo', 'advogado', 'gerente', 'socio'].includes(role)
 }
 
 function formatDateTimeBR(iso: string) {

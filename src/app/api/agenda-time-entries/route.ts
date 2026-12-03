@@ -10,7 +10,8 @@ import { podeVerValorHoras, semValorDeHoras } from '@/lib/horas/valores'
 import type { UserRole, AgendaTimeEntry } from '@/types'
 
 const READ_ALLOWED: UserRole[] = ['estagiario', 'administrativo', 'advogado', 'gerente', 'socio']
-const WRITE_ALLOWED: UserRole[] = ['administrativo', 'advogado', 'gerente', 'socio']
+// Estagiário também lança horas (03/12/2026); editar e apagar continuam com os demais papéis.
+const WRITE_ALLOWED: UserRole[] = ['estagiario', 'administrativo', 'advogado', 'gerente', 'socio']
 
 function parseOptionalUUID(value: string | null, field: string) {
   if (value === null || value === '') return null
