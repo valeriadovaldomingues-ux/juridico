@@ -95,6 +95,39 @@ export async function anthropicCompletar(mensagens: MensagemIA[], opts: { maxTok
   return opts.json ? extrairJSON(texto) : texto
 }
 
+export interface ArquivoParaIA { mime: string; base64: string }
+
+/** Bloco de conteúdo da Anthropic para um anexo: PDF vira "document", imagem vira "image". */
+export function blocoDeArquivo(a: ArquivoParaIA): Record<string, unknown> {
+  const mime = a.mime.toLowerCase()
+  if (mime === 'application/pdf') return { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: a.base64 } }
+  if (['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(mime)) return { type: 'image', source: { type: 'base64', media_type: mime, data: a.base64 } }
+  throw new Error(`Tipo de arquivo não suportado pela IA: ${a.mime}`)
+}
+
+export interface LeituraDeDocumentos { json: string; entradaTokens: number; saidaTokens: number; truncado: boolean }
+
+/**
+ * Lê PDFs/imagens (inclusive escaneados) e devolve um JSON. Sem `temperature` de propósito: os modelos
+ * mais novos rejeitam valores diferentes do padrão. Devolve também o consumo de tokens (para medir o custo).
+ */
+export async function anthropicLerDocumentos(opts: { system: string; instrucao: string; arquivos: ArquivoParaIA[]; maxTokens: number }): Promise<LeituraDeDocumentos> {
+  const res = await chamar({
+    model: modeloAnthropic(),
+    max_tokens: opts.maxTokens,
+    system: `${opts.system}\n\nResponda SOMENTE com um objeto JSON válido, sem nenhum texto antes ou depois e sem cercas de código.`,
+    messages: [{ role: 'user', content: [...opts.arquivos.map(blocoDeArquivo), { type: 'text', text: opts.instrucao }] }],
+  })
+  const j = await res.json() as { content?: { type: string; text?: string }[]; stop_reason?: string; usage?: { input_tokens?: number; output_tokens?: number } }
+  const texto = (j.content ?? []).filter(b => b.type === 'text').map(b => b.text ?? '').join('')
+  return {
+    json: extrairJSON(texto),
+    entradaTokens: j.usage?.input_tokens ?? 0,
+    saidaTokens: j.usage?.output_tokens ?? 0,
+    truncado: j.stop_reason === 'max_tokens',
+  }
+}
+
 /** Texto de um evento SSE `content_block_delta`, ou '' para qualquer outro. */
 export function textoDoEvento(linha: string): string {
   if (!linha.startsWith('data:')) return ''
