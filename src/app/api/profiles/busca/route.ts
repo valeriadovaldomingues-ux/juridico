@@ -18,8 +18,12 @@ export async function GET(req: NextRequest) {
 
   const q = req.nextUrl.searchParams.get('q')?.trim() ?? ''
   const limit = clampLimit(req.nextUrl.searchParams.get('limit'), 10)
+  // Opcional: restringe a certos papéis (ex.: roles=socio,advogado,gerente). Papéis desconhecidos são ignorados.
+  const roles = (req.nextUrl.searchParams.get('roles') ?? '').split(',').map(r => r.trim()).filter(r => (ALLOWED as string[]).includes(r))
 
-  if (q.length < 2) {
+  // Busca vazia devolve a equipe ativa (campos que listam todo mundo ao abrir, ex.: "Quem cuida do caso").
+  // Com 1 letra só continua vazio: quem quer filtrar precisa de ao menos 2.
+  if (q.length === 1) {
     return NextResponse.json([])
   }
 
@@ -38,7 +42,7 @@ export async function GET(req: NextRequest) {
     }
 
     const tokens = normalizeSearchText(q).split(/\s+/).filter(Boolean)
-    const data = (todos ?? []).filter(p => {
+    const data = (todos ?? []).filter(p => !roles.length || roles.includes(p.role ?? '')).filter(p => {
       const alvo = normalizeSearchText(`${p.nome ?? ''} ${p.email ?? ''} ${p.role ?? ''}`)
       return tokens.every(t => alvo.includes(t))
     }).slice(0, limit)

@@ -327,7 +327,7 @@ export async function POST(req: NextRequest) {
       if (!dryRun) {
         // Atualiza apenas campos que estavam vazios
         const updates: Record<string, unknown> = {}
-        if (existente.advogado_responsavel_id !== ADVOGADO_RESPONSAVEL_ID) {
+        if (!existente.advogado_responsavel_id) {
           updates.advogado_responsavel_id = ADVOGADO_RESPONSAVEL_ID
         }
         if (!existente.advogado_caso_id && responsavelId) {
