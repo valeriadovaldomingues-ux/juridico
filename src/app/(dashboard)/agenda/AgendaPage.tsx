@@ -393,7 +393,7 @@ export default function AgendaPage({
   // ─── Render ────────────────────────────────────────────────────────────────
 
   return (
-    <div className="space-y-4 max-w-6xl">
+    <div className="space-y-4 max-w-[1800px]">
 
       {/* ── Header ── */}
       <div className="relative overflow-hidden rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] px-5 py-5 sm:px-7 sm:py-6 shadow-[0_18px_48px_rgba(13,34,53,0.06)]">

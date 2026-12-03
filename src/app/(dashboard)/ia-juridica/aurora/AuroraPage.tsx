@@ -277,7 +277,7 @@ export default function AuroraPage() {
   }
 
   return (
-    <div className="min-h-[calc(100vh-104px)] max-w-6xl pr-2">
+    <div className="min-h-[calc(100vh-104px)] max-w-[1800px] pr-2">
       <div
         className="rounded-2xl border overflow-hidden"
         style={{

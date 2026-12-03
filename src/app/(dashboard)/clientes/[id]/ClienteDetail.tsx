@@ -381,7 +381,7 @@ export default function ClienteDetail({
   }
 
   return (
-    <div className="space-y-5 max-w-7xl">
+    <div className="space-y-5 max-w-[1800px]">
 
       {/* Header */}
       <div className="flex items-start justify-between gap-4">

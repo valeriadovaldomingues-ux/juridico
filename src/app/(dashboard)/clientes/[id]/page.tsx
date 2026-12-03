@@ -115,7 +115,7 @@ export default async function ClientePage({ params }: { params: Promise<{ id: st
   }
 
   return (
-    <div className="internal-page max-w-7xl">
+    <div className="internal-page max-w-[1800px]">
       <ClienteDetail
         portalAcesso={portalAcesso}
         enviosPortal={enviosPortal}

@@ -82,7 +82,7 @@ export default async function ProcessoPage({ params }: { params: Promise<{ id: s
   }
 
   return (
-    <div className="internal-page max-w-7xl">
+    <div className="internal-page max-w-[1800px]">
         <ProcessoDetail
           processo={processo}
           partes={partes ?? []}
