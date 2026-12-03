@@ -1,8 +1,10 @@
 import type { DadosDocumento } from '../schema'
 
 export function modeloProcuracao(dados: DadosDocumento): string[] {
-  const poderesEspeciais = dados.poderesProcuracao.length
-    ? dados.poderesProcuracao.join('; ')
+  // Regra do escritório: nunca constar poder para receber citação (mesmo que venha de dado antigo ou da IA).
+  const poderes = dados.poderesProcuracao.filter(p => !/cita[çc]/i.test(p))
+  const poderesEspeciais = poderes.length
+    ? poderes.join('; ')
     : '[selecionar poderes especiais, se necessários]'
 
   return [

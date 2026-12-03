@@ -199,6 +199,15 @@ export default function DocumentosPage({ modelos: ini_m, gerados: ini_g, process
             </Link>
           )}
           {podeCriarGerado && (
+            <Link
+              href="/documentos/procuracao-pj"
+              className="flex items-center gap-2 px-4 py-2.5 bg-white hover:bg-[#f9fafb] text-[#374151] text-[13px] font-medium rounded-xl transition-colors border border-[#e5e7eb]"
+            >
+              <FileSignature size={14} />
+              Procuração PJ
+            </Link>
+          )}
+          {podeCriarGerado && (
             <button
               onClick={() => setGeradorModal({ open: true })}
               className="flex items-center gap-2 px-4 py-2.5 bg-[#145A5B]/10 hover:bg-[#145A5B]/20 text-[#1D5F60] text-[13px] font-medium rounded-xl transition-colors border border-[#145A5B]/20"

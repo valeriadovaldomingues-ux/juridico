@@ -54,10 +54,11 @@ export interface PecaPdfParams {
   localData:   string          // ex: "Belo Horizonte, 15 de setembro de 2026."
   assinantes:  Assinante[]     // 1 (hipossuficiência/procuração) ou 2 (petição/contrato, lado a lado)
   testemunhas?: boolean         // true: adiciona 2ª linha de assinaturas "TESTEMUNHA / TESTEMUNHA"
+  assinaturasEmpilhadas?: boolean // true: cada assinante numa linha própria, centralizado (em vez de 2 colunas)
 }
 
 export async function gerarPecaPdfBytes(params: PecaPdfParams): Promise<Uint8Array> {
-  const { titulo, tituloEspacado = true, paragrafos, localData, assinantes, testemunhas = false } = params
+  const { titulo, tituloEspacado = true, paragrafos, localData, assinantes, testemunhas = false, assinaturasEmpilhadas = false } = params
 
   const pdf = await PDFDocument.create()
   const { regular: font, negrito: fontBold } = await embedCarlito(pdf)
@@ -127,15 +128,18 @@ export async function gerarPecaPdfBytes(params: PecaPdfParams): Promise<Uint8Arr
   garantirEspaco(LINE_HEIGHT * 5)
   y -= LINE_HEIGHT * 3
 
-  if (assinantes.length === 1) {
-    const a = assinantes[0]
-    const linha = '_'.repeat(50)
-    desenharLinha(linha, { x: (PAGE_WIDTH - font.widthOfTextAtSize(linha, 12)) / 2 })
-    const nomeUpper = a.nome.toUpperCase()
-    desenharLinha(nomeUpper, { x: (PAGE_WIDTH - font.widthOfTextAtSize(nomeUpper, 12)) / 2 })
-    if (a.linha2) {
-      desenharLinha(a.linha2, { size: 12, x: (PAGE_WIDTH - font.widthOfTextAtSize(a.linha2, 12)) / 2 })
-    }
+  if (assinantes.length === 1 || assinaturasEmpilhadas) {
+    // uma assinatura centralizada por assinante, uma abaixo da outra (nomes longos não cabem em colunas)
+    assinantes.forEach((a, i) => {
+      if (i > 0) { garantirEspaco(LINE_HEIGHT * 5); y -= LINE_HEIGHT * 2.5 }
+      const linha = '_'.repeat(50)
+      desenharLinha(linha, { x: (PAGE_WIDTH - font.widthOfTextAtSize(linha, 12)) / 2 })
+      const nomeUpper = a.nome.toUpperCase()
+      desenharLinha(nomeUpper, { x: (PAGE_WIDTH - font.widthOfTextAtSize(nomeUpper, 12)) / 2 })
+      if (a.linha2) {
+        desenharLinha(a.linha2, { size: 12, x: (PAGE_WIDTH - font.widthOfTextAtSize(a.linha2, 12)) / 2 })
+      }
+    })
   } else {
     // duas assinaturas lado a lado (petição/contrato)
     const colWidth = CONTENT_WIDTH / 2

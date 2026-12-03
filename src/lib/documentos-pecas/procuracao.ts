@@ -8,9 +8,10 @@ const OUTORGADOS =
   'Gerais sob o n° 98.185, brasileira, casada, ambos com endereço comercial à rua Gonçalves Dias, nº 874, 8º ' +
   'andar, Savassi – Belo Horizonte/MG'
 
+// Regra da Valéria (03/12/2026): a procuração NUNCA leva poder para receber citação.
 const PODERES =
   'atribuindo-lhes poderes para o foro em geral e especiais para propor todos os tipos de ações, transigir, ' +
-  'recorrer, receber e dar quitações, fazer levantamentos e depósitos, desistir, inclusive receber citações, ' +
+  'recorrer, receber e dar quitações, fazer levantamentos e depósitos, desistir, ' +
   'conjunta ou separadamente, tudo em defesa dos legítimos interesses do outorgante'
 
 /**

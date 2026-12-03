@@ -33,3 +33,15 @@ describe('provedor Anthropic', () => {
     expect(new ErroAnthropic(401, 'invalid x-api-key').code).toBeUndefined()
   })
 })
+
+import { blocoDeArquivo } from './anthropic'
+
+describe('anexos para a IA', () => {
+  it('PDF vira "document" e imagem vira "image"', () => {
+    expect(blocoDeArquivo({ mime: 'application/pdf', base64: 'AAA' })).toEqual({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: 'AAA' } })
+    expect(blocoDeArquivo({ mime: 'image/png', base64: 'BBB' })).toMatchObject({ type: 'image', source: { media_type: 'image/png' } })
+  })
+  it('recusa formato desconhecido', () => {
+    expect(() => blocoDeArquivo({ mime: 'application/zip', base64: 'x' })).toThrow(/não suportado/)
+  })
+})
