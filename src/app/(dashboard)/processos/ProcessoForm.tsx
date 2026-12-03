@@ -351,12 +351,12 @@ export default function ProcessoForm({
                 handleChange('advogado_caso_id', value)
                 setQuemCuidaOption(option)
               }}
-              loadOptions={fetchUsuarioOptions}
+              loadOptions={query => fetchUsuarioOptions(query, 20)}
               placeholder="Selecionar quem cuida..."
-              searchPlaceholder="Digite para buscar na equipe"
-              emptyText="Digite para buscar na equipe."
-              minSearchLength={2}
-              maxResults={10}
+              searchPlaceholder="Escolha na lista ou digite para filtrar"
+              emptyText="Ninguém encontrado na equipe."
+              minSearchLength={0}
+              maxResults={20}
               allowClear
               clearLabel="Ninguém definido"
             />

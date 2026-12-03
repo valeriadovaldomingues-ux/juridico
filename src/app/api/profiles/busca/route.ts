@@ -19,7 +19,9 @@ export async function GET(req: NextRequest) {
   const q = req.nextUrl.searchParams.get('q')?.trim() ?? ''
   const limit = clampLimit(req.nextUrl.searchParams.get('limit'), 10)
 
-  if (q.length < 2) {
+  // Busca vazia devolve a equipe ativa (campos que listam todo mundo ao abrir, ex.: "Quem cuida do caso").
+  // Com 1 letra só continua vazio: quem quer filtrar precisa de ao menos 2.
+  if (q.length === 1) {
     return NextResponse.json([])
   }
 
