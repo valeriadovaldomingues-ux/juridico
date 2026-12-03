@@ -7,7 +7,7 @@
  * Uso exclusivo em client components — chama /api/kanban-tasks via fetch.
  */
 
-import type { KanbanTask, KanbanStatus, KanbanProfile, KanbanPrioridade } from '@/types/kanban'
+import type { KanbanTask, KanbanStatus, KanbanProfile } from '@/types/kanban'
 import { STATUS_ORDER } from '@/types/kanban'
 
 // ─── Tipos de saída ───────────────────────────────────────────────────────────
@@ -73,36 +73,16 @@ export function getPersonalColumns(
   }))
 }
 
-const PESO_PRIORIDADE: Record<KanbanPrioridade, number> = { urgente: 0, alta: 1, media: 2, baixa: 3 }
-
-/** Data de hoje (AAAA-MM-DD) no horário de Brasília, para decidir o que já venceu. */
-export function hojeEmBrasilia(agora: Date = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(agora)
-}
-
 /**
- * Ordem das tarefas dentro de uma coluna, do mais urgente para o menos urgente:
- * 1) concluídas por último; 2) vencidas no topo, a que venceu há menos tempo primeiro (a de 2019 fica por último das vencidas);
- * 3) depois hoje, amanhã e os próximos dias, em ordem cronológica; 4) sem data no fim.
- * Empate de data: prioridade (urgente → baixa) e, por fim, a ordem manual (`ordem`).
+ * Ordem das tarefas dentro de uma coluna: a ORDEM MANUAL de quem usa o quadro (`ordem`, gravada ao arrastar).
+ * Não há mais ordenação automática por urgência/prazo/prioridade (decisão da Valéria, 03/12/2026): cada pessoa
+ * deixa os seus cartões como preferir. Empate de `ordem` (comum nos cartões antigos): mais antigo primeiro, depois o id,
+ * para a ordem na tela não mudar sozinha a cada atualização.
  */
-export function compararTarefas(a: KanbanTask, b: KanbanTask, hoje: string = hojeEmBrasilia()): number {
-  const fimA = a.status === 'concluido' ? 1 : 0
-  const fimB = b.status === 'concluido' ? 1 : 0
-  if (fimA !== fimB) return fimA - fimB
-  const dataA = a.data?.slice(0, 10) ?? null
-  const dataB = b.data?.slice(0, 10) ?? null
-  if (dataA !== dataB) {
-    if (!dataA) return 1
-    if (!dataB) return -1
-    const vencidaA = dataA < hoje, vencidaB = dataB < hoje
-    if (vencidaA !== vencidaB) return vencidaA ? -1 : 1
-    if (vencidaA) return dataA > dataB ? -1 : 1 // vencidas: a mais recente primeiro
-    return dataA < dataB ? -1 : 1               // de hoje em diante: a mais próxima primeiro
-  }
-  const prio = PESO_PRIORIDADE[a.prioridade] - PESO_PRIORIDADE[b.prioridade]
-  if (prio) return prio
-  return a.ordem - b.ordem
+export function compararTarefas(a: KanbanTask, b: KanbanTask): number {
+  if (a.ordem !== b.ordem) return a.ordem - b.ordem
+  if (a.created_at !== b.created_at) return a.created_at < b.created_at ? -1 : 1
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0
 }
 
 /**
@@ -339,6 +319,17 @@ export async function updateTaskOrder(
     headers: { 'Content-Type': 'application/json' },
     body:    JSON.stringify({ ordem }),
   })
+}
+
+/** Grava de uma vez a ordem manual de vários cartões (a coluna renumerada ao arrastar). */
+export async function salvarOrdens(itens: Array<{ id: string; ordem: number }>): Promise<boolean> {
+  if (itens.length === 0) return true
+  const res = await fetch('/api/kanban-tasks/ordem', {
+    method:  'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body:    JSON.stringify({ itens }),
+  }).catch(() => null)
+  return !!res?.ok
 }
 
 export async function updateTask(

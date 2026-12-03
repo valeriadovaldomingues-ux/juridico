@@ -3,7 +3,7 @@
  * e não expõem nada interno.
  */
 
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest, NextResponse } from 'next/server'
 import { PDFDocument } from 'pdf-lib'
 import { criarFakeDb, type FakeDb } from '@/lib/portal-cliente/testing/fake-db'
@@ -111,6 +111,9 @@ describe('GET /api/portal/processos/[id]', () => {
 })
 
 describe('GET /api/portal/agenda e /me', () => {
+  // A audiência da massa de teste é de 01/12/2026: congela o "hoje" para o teste não quebrar quando a data passar.
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-11-25T12:00:00-03:00')) })
+  afterEach(() => { vi.useRealTimers() })
   it('agenda: só audiências futuras dos processos visíveis do cliente', async () => {
     const dados = await (await agenda()).json()
     expect(dados.audiencias.map((a: { id: string }) => a.id)).toEqual(['ag1'])

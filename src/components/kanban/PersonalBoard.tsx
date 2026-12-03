@@ -1,17 +1,17 @@
 'use client'
 
-import { useRef } from 'react'
 import {
   DndContext, DragEndEvent, DragOverlay, DragStartEvent,
   PointerSensor, useSensor, useSensors, closestCorners,
 } from '@dnd-kit/core'
-import { SortableContext, arrayMove, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { useDroppable } from '@dnd-kit/core'
 import { Plus, Archive } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import KanbanCard from './KanbanCard'
 import type { KanbanTask, KanbanStatus, KanbanProfile } from '@/types/kanban'
-import { getPersonalColumns } from '@/lib/kanban.service'
+import { compararTarefas, getPersonalColumns, salvarOrdens } from '@/lib/kanban.service'
+import { aplicarOrdens, calcularOrdens } from '@/lib/kanban/mover'
 
 // ─── Paleta das colunas ───────────────────────────────────────────────────────
 const COL_PALETTE: Record<KanbanStatus, {
@@ -136,8 +136,6 @@ export default function PersonalBoard({
   const userColor = currentUser.cor_kanban ?? '#145A5B'
   const columns   = getPersonalColumns(tasks, currentUser.id)
 
-  const patchQueue = useRef<ReturnType<typeof setTimeout> | null>(null)
-
   function handleDragStart({ active }: DragStartEvent) {
     const task = tasks.find(t => t.id === active.id)
     if (task) onDragStart(task)
@@ -155,12 +153,8 @@ export default function PersonalBoard({
     const overIdStr = String(over.id)
     const isColumn  = overIdStr.startsWith('personal::')
 
-    // Coluna de destino: se soltou na área vazia da coluna, vem do id do
-    // droppable ("personal::status"); se soltou EM CIMA de outro card
-    // (o caso mais comum, já que a maioria das colunas não está vazia),
-    // a coluna de destino é a do card sob o qual foi solto — antes isso
-    // só era tratado como "reordenar", então soltar sobre um card de
-    // outra coluna simplesmente não fazia nada.
+    // Coluna de destino: se soltou na área vazia da coluna ("personal::status"), vem do id do
+    // droppable; se soltou EM CIMA de outro card, é a coluna do card sob o qual foi solto.
     const targetTask = isColumn ? null : tasks.find(t => t.id === over.id)
     const destStatus = isColumn
       ? (overIdStr.replace('personal::', '') as KanbanStatus)
@@ -168,38 +162,32 @@ export default function PersonalBoard({
 
     if (!destStatus) return
 
-    if (destStatus !== draggedTask.status) {
-      // Mudou de coluna: atualiza status
-      onTasksChange(tasks.map(t =>
-        t.id === draggedTask.id
-          ? { ...t, status: destStatus, concluido_em: destStatus === 'concluido' ? new Date().toISOString() : null }
-          : t,
-      ))
+    // Ordem manual: a lista de referência são TODOS os cartões da pessoa, na ordem em que ela os deixou;
+    // as 4 colunas mostram cada uma a sua parte dessa mesma ordem. Soltar numa área vazia = fim da lista.
+    const meus   = tasks.filter(t => t.responsavel_id === currentUser.id).sort(compararTarefas).map(t => ({ id: t.id, ordem: t.ordem }))
+    const ordens = calcularOrdens({ cartaoId: draggedTask.id, coluna: meus, sobreId: targetTask?.id ?? null })
+    const mudouStatus = destStatus !== draggedTask.status
+    if (!mudouStatus && ordens.length === 0) return
 
-      if (patchQueue.current) clearTimeout(patchQueue.current)
-      patchQueue.current = setTimeout(() => {
-        fetch(`/api/kanban-tasks/${draggedTask.id}`, {
-          method:  'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body:    JSON.stringify({ status: destStatus }),
-        })
-      }, 300)
-      return
+    const atualizadas = aplicarOrdens(
+      tasks.map(t => t.id === draggedTask.id && mudouStatus
+        ? { ...t, status: destStatus, concluido_em: destStatus === 'concluido' ? new Date().toISOString() : null }
+        : t),
+      ordens,
+    )
+    onTasksChange(atualizadas)
+
+    const ordemDoCartao = ordens.find(o => o.id === draggedTask.id)?.ordem
+    const demais = ordens.filter(o => !(mudouStatus && o.id === draggedTask.id))
+    const falhou = () => onTasksChange(tasks) // desfaz na tela se não gravou
+    if (mudouStatus) {
+      fetch(`/api/kanban-tasks/${draggedTask.id}`, {
+        method:  'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify({ status: destStatus, ...(ordemDoCartao !== undefined ? { ordem: ordemDoCartao } : {}) }),
+      }).then(r => { if (!r.ok) falhou() }).catch(falhou)
     }
-
-    // Mesma coluna: reordenar (só se soltou em cima de um card — soltar no
-    // container vazio da própria coluna não muda nada)
-    if (!targetTask) return
-
-    const statusTasks = tasks.filter(t => t.status === draggedTask.status)
-    const oldIdx      = statusTasks.findIndex(t => t.id === draggedTask.id)
-    const newIdx      = statusTasks.findIndex(t => t.id === targetTask.id)
-    const reordered   = arrayMove(statusTasks, oldIdx, newIdx).map((t, i) => ({ ...t, ordem: i }))
-
-    onTasksChange(tasks.map(t => {
-      const r = reordered.find(rt => rt.id === t.id)
-      return r ?? t
-    }))
+    if (demais.length > 0) void salvarOrdens(demais).then(ok => { if (!ok) falhou() })
   }
 
   return (

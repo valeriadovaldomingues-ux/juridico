@@ -136,54 +136,37 @@ describe('colunas vazias do Trello', () => {
   })
 })
 
-describe('compararTarefas (ordem das colunas)', () => {
-  const HOJE = '2026-11-12'
-  const ids = (ts: KanbanTask[]) => ts.slice().sort((x, y) => compararTarefas(x, y, HOJE)).map(t => t.id)
+describe('compararTarefas (ordem manual, sem urgência automática)', () => {
+  const ids = (ts: KanbanTask[]) => ts.slice().sort(compararTarefas).map(t => t.id)
 
-  it('vencidas no topo (a mais recente primeiro), depois hoje e os próximos dias em ordem; sem data no fim', () => {
+  it('segue só a ordem manual, ignorando prazo, prioridade e status', () => {
     const ts = [
-      tarefa({ id: 'sem-data' }),
-      tarefa({ id: 'dez', data: '2026-12-10' }),
-      tarefa({ id: 'venceu-2019', data: '2019-03-01' }),
-      tarefa({ id: 'venceu-ontem', data: '2026-11-11' }),
-      tarefa({ id: 'hoje', data: '2026-11-12' }),
-      tarefa({ id: 'amanha', data: '2026-11-13' }),
-      tarefa({ id: 'venceu-outubro', data: '2026-10-21' }),
+      tarefa({ id: 'c', ordem: 2, data: '2019-01-01', prioridade: 'urgente' }),
+      tarefa({ id: 'a', ordem: 0, data: '2099-01-01', prioridade: 'baixa' }),
+      tarefa({ id: 'feita', ordem: 1, status: 'concluido', data: '2026-01-01' }),
     ]
-    expect(ids(ts)).toEqual(['venceu-ontem', 'venceu-outubro', 'venceu-2019', 'hoje', 'amanha', 'dez', 'sem-data'])
+    expect(ids(ts)).toEqual(['a', 'feita', 'c'])
   })
 
-  it('mesma data: prioridade urgente → baixa; depois a ordem manual', () => {
+  it('empate de ordem: o mais antigo primeiro, depois o id (estável)', () => {
     const ts = [
-      tarefa({ id: 'baixa', data: '2026-11-11', prioridade: 'baixa' }),
-      tarefa({ id: 'media-2', data: '2026-11-11', prioridade: 'media', ordem: 2 }),
-      tarefa({ id: 'urgente', data: '2026-11-11', prioridade: 'urgente' }),
-      tarefa({ id: 'media-1', data: '2026-11-11', prioridade: 'media', ordem: 1 }),
-      tarefa({ id: 'alta', data: '2026-11-11', prioridade: 'alta' }),
+      tarefa({ id: 'z', created_at: '2026-02-01T00:00:00.000Z' }),
+      tarefa({ id: 'b', created_at: '2026-01-01T00:00:00.000Z' }),
+      tarefa({ id: 'a', created_at: '2026-01-01T00:00:00.000Z' }),
     ]
-    expect(ids(ts)).toEqual(['urgente', 'alta', 'media-1', 'media-2', 'baixa'])
-  })
-
-  it('concluídas vão para o fim, mesmo com data antiga', () => {
-    const ts = [tarefa({ id: 'feita', status: 'concluido', data: '2026-01-01' }), tarefa({ id: 'aberta', data: '2026-12-31' })]
-    expect(ids(ts)).toEqual(['aberta', 'feita'])
-  })
-
-  it('data com horário (ISO) é comparada só pelo dia', () => {
-    const ts = [tarefa({ id: 'b', data: '2026-11-12T10:00:00Z' }), tarefa({ id: 'a', data: '2026-11-11T23:00:00Z' })]
-    expect(ids(ts)).toEqual(['a', 'b'])
+    expect(ids(ts)).toEqual(['a', 'b', 'z'])
   })
 
   it('vale nas colunas de pessoa, de lista, sem responsável e no quadro pessoal', () => {
-    const tarde = { data: '2099-12-01' }, cedo = { data: '2099-11-01' }
-    const pessoa = getOfficeColumns([tarefa({ id: 't', responsavel_id: 'u1', ...tarde }), tarefa({ id: 'c', responsavel_id: 'u1', ...cedo })],
+    const segundo = { ordem: 2, data: '2000-01-01', prioridade: 'urgente' as const }, primeiro = { ordem: 1, data: '2099-12-01', prioridade: 'baixa' as const }
+    const pessoa = getOfficeColumns([tarefa({ id: 's', responsavel_id: 'u1', ...segundo }), tarefa({ id: 'p', responsavel_id: 'u1', ...primeiro })],
       [{ id: 'u1', nome: 'Ana' } as never])
-    expect(pessoa[0].tasks.map(t => t.id)).toEqual(['c', 't'])
-    const lista = getListColumns([tarefa({ id: 't', trello_list_id: 'l1', trello_list_nome: 'PRAZOS', ...tarde }), tarefa({ id: 'c', trello_list_id: 'l1', trello_list_nome: 'PRAZOS', ...cedo })])
-    expect(lista[0].tasks.map(t => t.id)).toEqual(['c', 't'])
-    expect(getUnassignedTasks([tarefa({ id: 't', ...tarde }), tarefa({ id: 'c', ...cedo })]).map(t => t.id)).toEqual(['c', 't'])
-    const pessoal = getPersonalColumns([tarefa({ id: 't', responsavel_id: 'u1', ...tarde }), tarefa({ id: 'c', responsavel_id: 'u1', ...cedo })], 'u1')
-    expect(pessoal[0].tasks.map(t => t.id)).toEqual(['c', 't'])
+    expect(pessoa[0].tasks.map(t => t.id)).toEqual(['p', 's'])
+    const lista = getListColumns([tarefa({ id: 's', trello_list_id: 'l1', trello_list_nome: 'PRAZOS', ...segundo }), tarefa({ id: 'p', trello_list_id: 'l1', trello_list_nome: 'PRAZOS', ...primeiro })])
+    expect(lista[0].tasks.map(t => t.id)).toEqual(['p', 's'])
+    expect(getUnassignedTasks([tarefa({ id: 's', ...segundo }), tarefa({ id: 'p', ...primeiro })]).map(t => t.id)).toEqual(['p', 's'])
+    const pessoal = getPersonalColumns([tarefa({ id: 's', responsavel_id: 'u1', ...segundo }), tarefa({ id: 'p', responsavel_id: 'u1', ...primeiro })], 'u1')
+    expect(pessoal[0].tasks.map(t => t.id)).toEqual(['p', 's'])
   })
 })
 

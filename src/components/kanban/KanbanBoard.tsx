@@ -18,9 +18,12 @@ import {
   resolverDestinoOffice,
   ordenarColunasTrello,
   filtrarTarefasPorBusca,
+  compararTarefas,
+  salvarOrdens,
   type OfficeColumn,
   type ListaMapeada,
 } from '@/lib/kanban.service'
+import { aplicarOrdens, calcularOrdens, chaveColuna } from '@/lib/kanban/mover'
 import PersonalBoard from './PersonalBoard'
 import QuadroColuna from './QuadroColuna'
 import KanbanCard from './KanbanCard'
@@ -359,14 +362,48 @@ export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
 
     const mudouStatus = destino.status !== null && destino.status !== task.status
     const mudouDono   = destino.responsavelId !== null && destino.responsavelId !== task.responsavel_id
-    if (!mudouStatus && !mudouDono) return
 
-    const concluido_em = mudouStatus ? (destino.status === 'concluido' ? new Date().toISOString() : null) : task.concluido_em ?? null
+    // ── Ordem manual: soltar na coluna (dele ou de outra pessoa) deixa o cartão onde a pessoa pôs ──────────
+    if (!mudouStatus) {
+      const overId  = String(over.id)
+      const sobreId = overId.includes('::') ? null : overId
+      const cartaoSobre = sobreId ? tasks.find(t => t.id === sobreId) : undefined
+      const colunaDestino = overId.includes('::') ? overId.split('::')[0] : cartaoSobre ? chaveColuna(cartaoSobre) : null
+      if (!colunaDestino) return
+      const colunaAtual = chaveColuna(task)
+      // Para outra pessoa (reatribuir) só se o destino é de fato uma pessoa; listas do Trello e "sem responsável" só reordenam.
+      if (colunaDestino !== colunaAtual && !mudouDono) return
+
+      const membros = tasks.filter(t => chaveColuna(t) === colunaDestino).sort(compararTarefas).map(t => ({ id: t.id, ordem: t.ordem }))
+      const ordens = calcularOrdens({ cartaoId: task.id, coluna: membros, sobreId })
+      if (ordens.length === 0 && !mudouDono) return
+
+      const anterior = tasks
+      setTasks(prev => aplicarOrdens(prev.map(t => (t.id === task.id && mudouDono ? { ...t, responsavel_id: destino.responsavelId } : t)), ordens))
+
+      const ordemDoCartao = ordens.find(o => o.id === task.id)?.ordem
+      const demais = ordens.filter(o => !(mudouDono && o.id === task.id))
+      const pedidos: Promise<boolean>[] = []
+      if (mudouDono) {
+        pedidos.push(
+          fetch(`/api/kanban-tasks/${task.id}`, {
+            method:  'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body:    JSON.stringify({ responsavel_id: destino.responsavelId, ...(ordemDoCartao !== undefined ? { ordem: ordemDoCartao } : {}) }),
+          }).then(r => r.ok).catch(() => false),
+        )
+      }
+      pedidos.push(salvarOrdens(demais))
+      Promise.all(pedidos).then(res => { if (res.some(ok => !ok)) setTasks(anterior) })
+      return
+    }
+
+    const concluido_em = destino.status === 'concluido' ? new Date().toISOString() : null
     const anterior = tasks
 
     setTasks(prev => prev.map(t =>
       t.id === task.id
-        ? { ...t, ...(mudouStatus && destino.status ? { status: destino.status } : {}), concluido_em, ...(mudouDono ? { responsavel_id: destino.responsavelId } : {}) }
+        ? { ...t, ...(destino.status ? { status: destino.status } : {}), concluido_em, ...(mudouDono ? { responsavel_id: destino.responsavelId } : {}) }
         : t,
     ))
 
@@ -374,8 +411,8 @@ export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
       method:  'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body:    JSON.stringify({
-        ...(mudouStatus ? { status: destino.status } : {}),
-        ...(mudouDono   ? { responsavel_id: destino.responsavelId } : {}),
+        status: destino.status,
+        ...(mudouDono ? { responsavel_id: destino.responsavelId } : {}),
       }),
     }).then(res => { if (!res.ok) setTasks(anterior) }).catch(() => setTasks(anterior))
   }
