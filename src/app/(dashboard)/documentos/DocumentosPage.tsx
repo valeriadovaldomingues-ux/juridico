@@ -4,7 +4,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import {
   Plus, FileText, LayoutTemplate, Wand2, Pencil, Trash2,
-  Copy, Check, Scale, Clock, Stamp, ShieldOff, FileSignature,
+  Copy, Check, Scale, Clock, ShieldOff, FileSignature,
 } from 'lucide-react'
 import { cn, formatDate } from '@/lib/utils'
 import { can } from '@/lib/permissions'
@@ -74,7 +74,7 @@ export default function DocumentosPage({ modelos: ini_m, gerados: ini_g, process
 
   const [modeloModal, setModeloModal] = useState<{ open: boolean; editando: DocModelo | null }>({ open: false, editando: null })
   const [geradorModal,setGeradorModal]= useState<{ open: boolean; modeloId?: string }>({ open: false })
-  const [pecaModal,   setPecaModal]   = useState<'procuracao' | 'hipossuficiencia' | null>(null)
+  const [pecaModal,   setPecaModal]   = useState<'hipossuficiencia' | null>(null)
   const [contratoModal, setContratoModal] = useState(false)
 
   const [excluindoModelo, setExcluindoModelo] = useState<string | null>(null)
@@ -163,13 +163,13 @@ export default function DocumentosPage({ modelos: ini_m, gerados: ini_g, process
         </div>
         <div className="flex gap-2">
           {podeCriarGerado && (
-            <button
-              onClick={() => setPecaModal('procuracao')}
+            <Link
+              href="/documentos/procuracao-pf"
               className="flex items-center gap-2 px-4 py-2.5 bg-white hover:bg-[#f9fafb] text-[#374151] text-[13px] font-medium rounded-xl transition-colors border border-[#e5e7eb]"
             >
-              <Stamp size={14} />
-              Procuração
-            </button>
+              <FileSignature size={14} />
+              Procuração PF
+            </Link>
           )}
           {podeCriarGerado && (
             <Link
@@ -178,15 +178,6 @@ export default function DocumentosPage({ modelos: ini_m, gerados: ini_g, process
             >
               <FileSignature size={14} />
               Procuração PJ
-            </Link>
-          )}
-          {podeCriarGerado && (
-            <Link
-              href="/documentos/procuracao-pf"
-              className="flex items-center gap-2 px-4 py-2.5 bg-white hover:bg-[#f9fafb] text-[#374151] text-[13px] font-medium rounded-xl transition-colors border border-[#e5e7eb]"
-            >
-              <FileSignature size={14} />
-              Procuração PF
             </Link>
           )}
           {podeCriarGerado && (
