@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ADVOGADO_RESPONSAVEL_ID, CRISTIANO_ID, RESPONSAVEIS_PERMITIDOS, quemCuidaOuResponsavel, responsavelPermitido } from './responsavel'
+import { ADVOGADO_RESPONSAVEL_ID, papelPodeCuidarDoCaso, quemCuidaOuResponsavel } from './responsavel'
 
 describe('quemCuidaOuResponsavel', () => {
   it('prefere quem cuida do caso', () => {
@@ -11,12 +11,9 @@ describe('quemCuidaOuResponsavel', () => {
   })
 })
 
-describe('responsável pelo processo: Valéria ou Cristiano', () => {
-  it('só os dois sócios são permitidos; a Valéria é o padrão', () => {
-    expect(RESPONSAVEIS_PERMITIDOS[0].id).toBe(ADVOGADO_RESPONSAVEL_ID)
-    expect(responsavelPermitido(ADVOGADO_RESPONSAVEL_ID)).toBe(true)
-    expect(responsavelPermitido(CRISTIANO_ID)).toBe(true)
-    expect(responsavelPermitido('outra-pessoa')).toBe(false)
-    expect(responsavelPermitido(null)).toBe(false)
+describe('quem pode ser responsável / cuidar do caso', () => {
+  it('sócios, advogados e gerente; estagiário, administrativo e comercial não', () => {
+    for (const r of ['socio', 'advogado', 'gerente']) expect(papelPodeCuidarDoCaso(r)).toBe(true)
+    for (const r of ['estagiario', 'administrativo', 'comercial', null, undefined]) expect(papelPodeCuidarDoCaso(r)).toBe(false)
   })
 })

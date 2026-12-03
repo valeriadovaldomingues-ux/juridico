@@ -82,9 +82,10 @@ export async function fetchProcessoOptions(query: string, limit = 10) {
   return data.map(buildProcessoLookupOption)
 }
 
-export async function fetchUsuarioOptions(query: string, limit = 10) {
+export async function fetchUsuarioOptions(query: string, limit = 10, roles?: readonly string[]) {
   const normalized = normalizeSearchText(query)
   const params = new URLSearchParams({ q: normalized || query, limit: String(limit) })
+  if (roles?.length) params.set('roles', roles.join(','))
   const data = await fetchCombobox<UsuarioLookupRecord>(`/api/profiles/busca?${params.toString()}`)
   return data.map(user => ({
     value: user.id,

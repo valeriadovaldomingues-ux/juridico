@@ -1,13 +1,13 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import SearchableCombobox, { type SearchableComboboxOption } from '@/components/ui/SearchableCombobox'
 import { createClient } from '@/lib/supabase/client'
 import type { ParteProcesso } from '@/types'
 import { buildClienteLookupDescription } from '@/lib/processos/search'
 import { fetchUsuarioOptions } from '@/lib/search/remote'
-import { ADVOGADO_RESPONSAVEL_ID, RESPONSAVEIS_PERMITIDOS, responsavelPermitido } from '@/lib/processos/responsavel'
+import { ADVOGADO_RESPONSAVEL_ID, PAPEIS_DO_CASO } from '@/lib/processos/responsavel'
 import ProcessoImportarDocumento from './ProcessoImportarDocumento'
 import {
   buildObservacoesImportacao,
@@ -101,6 +101,20 @@ export default function ProcessoForm({
     advogado_caso_id: processo?.advogado_caso_id ?? '',
     advogado_responsavel_id: processo?.advogado_responsavel_id ?? ADVOGADO_RESPONSAVEL_ID,
   })
+
+  // Responsável pelo processo: sócios, advogados e gerente (a lista vem da equipe; a Valéria é o padrão).
+  const [equipeCaso, setEquipeCaso] = useState<{ id: string; nome: string }[]>([])
+  useEffect(() => {
+    let vivo = true
+    fetchUsuarioOptions('', 20, PAPEIS_DO_CASO).then(ops => { if (vivo) setEquipeCaso(ops.map(o => ({ id: o.value, nome: o.label }))) }).catch(() => {})
+    return () => { vivo = false }
+  }, [])
+  const opcoesResponsavel = useMemo(() => {
+    const atual = form.advogado_responsavel_id
+    const lista = equipeCaso.length ? equipeCaso : [{ id: ADVOGADO_RESPONSAVEL_ID, nome: 'Valéria do Val' }]
+    // Responsável antigo fora da lista (ex.: mudou de função) continua aparecendo para não ser trocado sem querer.
+    return lista.some(r => r.id === atual) || !atual ? lista : [...lista, { id: atual, nome: processo?.advogado_responsavel?.nome ?? 'Responsável atual' }]
+  }, [equipeCaso, form.advogado_responsavel_id, processo])
 
   const [quemCuidaOption, setQuemCuidaOption] = useState<SearchableComboboxOption | null>(
     processo?.advogado_caso?.id ? { value: processo.advogado_caso.id, label: processo.advogado_caso.nome } : null
@@ -345,10 +359,7 @@ export default function ProcessoForm({
               onChange={(e) => handleChange('advogado_responsavel_id', e.target.value)}
               className={inputClass}
             >
-              {RESPONSAVEIS_PERMITIDOS.map(r => <option key={r.id} value={r.id}>{r.nome}</option>)}
-              {!responsavelPermitido(form.advogado_responsavel_id) && (
-                <option value={form.advogado_responsavel_id}>{processo?.advogado_responsavel?.nome ?? 'Responsável atual'}</option>
-              )}
+              {opcoesResponsavel.map(r => <option key={r.id} value={r.id}>{r.nome}</option>)}
             </select>
           </div>
 
@@ -361,7 +372,7 @@ export default function ProcessoForm({
                 handleChange('advogado_caso_id', value)
                 setQuemCuidaOption(option)
               }}
-              loadOptions={query => fetchUsuarioOptions(query, 20)}
+              loadOptions={query => fetchUsuarioOptions(query, 20, PAPEIS_DO_CASO)}
               placeholder="Selecionar quem cuida..."
               searchPlaceholder="Escolha na lista ou digite para filtrar"
               emptyText="Ninguém encontrado na equipe."
