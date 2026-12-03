@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { apiGuard } from '@/lib/auth/api-guard'
-import { ADVOGADO_RESPONSAVEL_ID } from '@/lib/processos/responsavel'
+import { ADVOGADO_RESPONSAVEL_ID, responsavelPermitido } from '@/lib/processos/responsavel'
 
 // ─── Tipos de entrada ─────────────────────────────────────────────────────────
 
@@ -327,7 +327,7 @@ export async function POST(req: NextRequest) {
       if (!dryRun) {
         // Atualiza apenas campos que estavam vazios
         const updates: Record<string, unknown> = {}
-        if (existente.advogado_responsavel_id !== ADVOGADO_RESPONSAVEL_ID) {
+        if (!responsavelPermitido(existente.advogado_responsavel_id)) {
           updates.advogado_responsavel_id = ADVOGADO_RESPONSAVEL_ID
         }
         if (!existente.advogado_caso_id && responsavelId) {

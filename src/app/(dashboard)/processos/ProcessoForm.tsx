@@ -7,7 +7,7 @@ import { createClient } from '@/lib/supabase/client'
 import type { ParteProcesso } from '@/types'
 import { buildClienteLookupDescription } from '@/lib/processos/search'
 import { fetchUsuarioOptions } from '@/lib/search/remote'
-import { ADVOGADO_RESPONSAVEL_ID, ADVOGADO_RESPONSAVEL_NOME } from '@/lib/processos/responsavel'
+import { ADVOGADO_RESPONSAVEL_ID, RESPONSAVEIS_PERMITIDOS, responsavelPermitido } from '@/lib/processos/responsavel'
 import ProcessoImportarDocumento from './ProcessoImportarDocumento'
 import {
   buildObservacoesImportacao,
@@ -99,6 +99,7 @@ export default function ProcessoForm({
     assunto: processo?.assunto ?? '',
     segredo_justica: processo?.segredo_justica === true ? 'true' : processo?.segredo_justica === false ? 'false' : '',
     advogado_caso_id: processo?.advogado_caso_id ?? '',
+    advogado_responsavel_id: processo?.advogado_responsavel_id ?? ADVOGADO_RESPONSAVEL_ID,
   })
 
   const [quemCuidaOption, setQuemCuidaOption] = useState<SearchableComboboxOption | null>(
@@ -208,8 +209,8 @@ export default function ProcessoForm({
       valor_causa: form.valor_causa ? parseFloat(form.valor_causa.toString()) : null,
       data_distribuicao: form.data_distribuicao || null,
       observacoes: form.observacoes || null,
-      // O responsável é sempre a Valéria; o segundo campo diz quem cuida do caso.
-      advogado_responsavel_id: ADVOGADO_RESPONSAVEL_ID,
+      // O responsável é a Valéria ou o Cristiano; o outro campo diz quem cuida do caso.
+      advogado_responsavel_id: form.advogado_responsavel_id || ADVOGADO_RESPONSAVEL_ID,
       advogado_caso_id: form.advogado_caso_id || null,
     }
 
@@ -338,8 +339,17 @@ export default function ProcessoForm({
           </div>
 
           <div>
-            <label className={labelClass}>Advogada responsável</label>
-            <input value={ADVOGADO_RESPONSAVEL_NOME} readOnly disabled className={`${inputClass} bg-[var(--color-surface-warm)] text-[var(--color-ink-2)]`} />
+            <label className={labelClass}>Advogado(a) responsável</label>
+            <select
+              value={form.advogado_responsavel_id}
+              onChange={(e) => handleChange('advogado_responsavel_id', e.target.value)}
+              className={inputClass}
+            >
+              {RESPONSAVEIS_PERMITIDOS.map(r => <option key={r.id} value={r.id}>{r.nome}</option>)}
+              {!responsavelPermitido(form.advogado_responsavel_id) && (
+                <option value={form.advogado_responsavel_id}>{processo?.advogado_responsavel?.nome ?? 'Responsável atual'}</option>
+              )}
+            </select>
           </div>
 
           <div>
