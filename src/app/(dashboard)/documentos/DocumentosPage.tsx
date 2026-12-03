@@ -150,7 +150,7 @@ export default function DocumentosPage({ modelos: ini_m, gerados: ini_g, process
   // ── Render ───────────────────────────────────────────────────────────────────
 
   return (
-    <div className="space-y-5 max-w-6xl">
+    <div className="space-y-5 max-w-[1800px]">
 
       {/* Cabeçalho */}
       <div className="flex items-center justify-between">
