@@ -6,7 +6,6 @@ import { Archive } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { KanbanTask, KanbanStatus } from '@/types/kanban'
 import { STATUS_LABELS } from '@/types/kanban'
-import { sortBySLA } from '@/lib/kanban-sla'
 import KanbanCard from './KanbanCard'
 
 const COL_STYLE: Record<KanbanStatus, { header: string; dot: string; empty: string }> = {
@@ -33,8 +32,8 @@ export default function KanbanColumn({ userId = 'geral', status, tasks, userColo
   const { setNodeRef, isOver } = useDroppable({ id: droppableId })
   const style = COL_STYLE[status]
 
-  // Ordenar por SLA: critico → atencao → normal; depois por prazo mais próximo
-  const sortedTasks = sortBySLA(tasks)
+  // Ordem manual: a que a pessoa deixou (já vem ordenada de kanban.service).
+  const sortedTasks = tasks
 
   // Contadores para o header da coluna
   const overdueCount = tasks.filter(t => t.sla_level === 'critico').length

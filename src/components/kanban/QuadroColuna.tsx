@@ -5,8 +5,6 @@ import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { Archive, ChevronsLeft, Plus } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { KanbanTask, KanbanStatus } from '@/types/kanban'
-import { STATUS_ORDER } from '@/types/kanban'
-import { sortBySLA } from '@/lib/kanban-sla'
 import KanbanCard from './KanbanCard'
 
 interface Props {
@@ -34,8 +32,8 @@ interface Props {
 export default function QuadroColuna({ id, nome, cor, tasks, colorMap, onEdit, onDelete, onArchive, onStatusChange, onAdd, recolhida = false, onToggleRecolher }: Props) {
   const { setNodeRef, isOver } = useDroppable({ id: `${id}::todos` })
 
-  // Em andamento primeiro (mais urgentes no topo), concluídos no fim.
-  const ordenadas = STATUS_ORDER.flatMap(st => sortBySLA(tasks.filter(t => t.status === st)))
+  // Ordem manual: do jeito que a pessoa deixou (já vem ordenada de kanban.service).
+  const ordenadas = tasks
   const concluidas = tasks.filter(t => t.status === 'concluido')
 
   // Recolhida: só o nome na vertical (e a contagem). Continua aceitando cartões soltos nela;
