@@ -100,3 +100,19 @@ describe('PDF', () => {
     expect(doc.getPageCount()).toBeGreaterThanOrEqual(1)
   })
 })
+
+describe('regra do escritório: procuração nunca leva poder para receber citação', () => {
+  it('nem a procuração de PJ nem a de cliente (PF/PJ cadastrado) mencionam citação', async () => {
+    const { corpoProcuracao } = await import('./procuracao')
+    const cliente = { nome: 'FULANO EXEMPLO', tipo_pessoa: 'pf', cpf_cnpj: '529.982.247-25', rg: 'MG-1', nacionalidade: 'brasileiro', estado_civil: 'solteiro', profissao: null, socio_representante: null, endereco: 'Rua A', numero: '1', complemento: null, bairro: 'Centro', cidade: 'BH', uf: 'MG', cep: '30000-000' }
+    expect(corpoProcuracao(cliente)).not.toMatch(/cita[çc]/i)
+    expect(corpoProcuracaoPJ(base)).not.toMatch(/cita[çc]/i)
+  })
+  it('o modelo DOCX descarta "receber citação" dos poderes especiais', async () => {
+    const { modeloProcuracao } = await import('../documentos/modelos/procuracao')
+    const { DADOS_DOCUMENTO_VAZIO } = await import('../documentos/schema')
+    const linhas = modeloProcuracao({ ...DADOS_DOCUMENTO_VAZIO, poderesProcuracao: ['Receber citação', 'Transigir'] }).join('\n')
+    expect(linhas).toContain('Transigir')
+    expect(linhas).not.toMatch(/citaç/i)
+  })
+})

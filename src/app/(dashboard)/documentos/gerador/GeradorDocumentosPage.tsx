@@ -40,8 +40,8 @@ declare global {
   }
 }
 
+// Sem "Receber citação": regra do escritório, a procuração nunca leva esse poder.
 const PODERES_ESPECIAIS = [
-  'Receber citação',
   'Confessar',
   'Reconhecer procedência do pedido',
   'Transigir',
