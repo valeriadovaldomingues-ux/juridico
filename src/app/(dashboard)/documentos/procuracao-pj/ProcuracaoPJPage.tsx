@@ -5,6 +5,8 @@ import Link from 'next/link'
 import { AlertTriangle, ArrowLeft, CheckCircle2, FileText, Loader2, Plus, Sparkles, Trash2, Upload } from 'lucide-react'
 import type { ExtracaoContratoSocial } from '@/lib/documentos-pecas/contrato-social'
 import { cn } from '@/lib/utils'
+import SeletorClienteProcuracao from '@/components/documentos/SeletorClienteProcuracao'
+import { dadosPJDoCliente } from '@/lib/documentos-pecas/cliente-para-procuracao'
 
 interface Pessoa { nome: string; cargo: string; assina: boolean }
 const LIMITE_BYTES = 4 * 1024 * 1024
@@ -63,6 +65,15 @@ export default function ProcuracaoPJPage() {
     } finally { setLendo(false) }
   }
 
+  function preencherComCliente(c: Parameters<typeof dadosPJDoCliente>[0]) {
+    const d = dadosPJDoCliente(c)
+    setRazaoSocial(d.razaoSocial); setCnpj(d.cnpj); setSede(d.sede); setCidade(d.cidade); setUf(d.uf)
+    setPessoas(d.representante ? [{ nome: d.representante, cargo: 'administrador', assina: true }] : [])
+    setAlertas([]); setClausula(''); setDocumentos([]); setUso(null); setConfirmou(false)
+    setAusentes([!d.sede && 'endereço da sede', !d.representante && 'representante (quem assina)'].filter(Boolean) as string[])
+    setMostrarForm(true)
+  }
+
   const signatarios = pessoas.filter(p => p.assina && p.nome.trim())
   const faltam = [
     !razaoSocial.trim() && 'razão social', !cnpj.trim() && 'CNPJ', !sede.trim() && 'endereço da sede',
@@ -113,6 +124,7 @@ export default function ProcuracaoPJPage() {
           </button>
           {!mostrarForm && <button type="button" onClick={() => setMostrarForm(true)} className="text-[12px] text-[#7a8899] underline hover:text-[#1B2A4E]">ou preencher à mão</button>}
         </div>
+        <div className="mt-4 border-t border-[#F0ECE6] pt-3"><SeletorClienteProcuracao tipoEsperado="pj" onCarregar={preencherComCliente} /></div>
         {arquivos.length > 0 && <ul className="mt-3 space-y-1 text-[12px] text-[#1B2A4E]">{arquivos.map(f => <li key={f.name} className="flex items-center gap-1.5"><FileText size={13} /> {f.name}</li>)}</ul>}
       </section>
 

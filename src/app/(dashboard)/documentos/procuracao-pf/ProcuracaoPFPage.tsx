@@ -5,6 +5,8 @@ import Link from 'next/link'
 import { AlertTriangle, ArrowLeft, CheckCircle2, Loader2 } from 'lucide-react'
 import { camposFaltantesProcuracaoPF, mencionaCitacao } from '@/lib/documentos-pecas/procuracao-pf'
 import { cn } from '@/lib/utils'
+import SeletorClienteProcuracao from '@/components/documentos/SeletorClienteProcuracao'
+import { dadosPFDoCliente } from '@/lib/documentos-pecas/cliente-para-procuracao'
 
 const input = 'w-full rounded-lg border border-[#E2DDD8] bg-[#FAF9F7] px-3 py-2 text-[13px] text-[#1B2A4E] outline-none focus:border-[#B8864B] focus:bg-white'
 const rotulo = 'mb-1 block text-[12px] font-semibold text-[#1B2A4E]'
@@ -48,6 +50,12 @@ export default function ProcuracaoPFPage() {
 
   const bloqueado = gerando || faltam.length > 0 || citacao
 
+  function preencherComCliente(c: Parameters<typeof dadosPFDoCliente>[0]) {
+    const d = dadosPFDoCliente(c)
+    setNome(d.nome); setNacionalidade(d.nacionalidade || 'brasileiro(a)'); setEstadoCivil(d.estadoCivil); setProfissao(d.profissao ?? '')
+    setCpf(d.cpf); setRg(d.rg ?? ''); setEndereco(d.endereco); setCidade(d.cidade ?? ''); setUf(d.uf ?? '')
+  }
+
   return (
     <div className="mx-auto max-w-4xl space-y-5 p-6">
       <div>
@@ -58,6 +66,8 @@ export default function ProcuracaoPFPage() {
 
       <section className="space-y-4 rounded-lg border border-[#E2DDD8] bg-white p-5 shadow-sm">
         <h2 className="text-[15px] font-semibold text-[#1B2A4E]">Dados do outorgante</h2>
+
+        <SeletorClienteProcuracao tipoEsperado="pf" onCarregar={preencherComCliente} />
 
         <div><label className={rotulo}>Nome completo *</label><input className={input} value={nome} onChange={e => setNome(e.target.value)} /></div>
         <div className="grid gap-3 sm:grid-cols-3">
