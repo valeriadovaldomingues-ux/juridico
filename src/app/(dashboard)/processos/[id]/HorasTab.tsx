@@ -15,7 +15,7 @@ export default function HorasTab({ processoId, role, recarregarKey, onRegistrar 
   const [entradas, setEntradas] = useState<Entrada[] | null>(null)
   const [erro, setErro] = useState('')
   const [apagando, setApagando] = useState<string | null>(null)
-  const podeRegistrar = role !== 'estagiario'
+  const podeRegistrar = true // estagiário também lança horas (03/12/2026)
 
   const carregar = useCallback(async () => {
     const res = await fetch(`/api/agenda-time-entries?processo_id=${processoId}`)

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  andamentoTipoPermitidoParaRole,
   ANDAMENTO_ORIGEM_LABELS,
   ANDAMENTO_TIPO_LABELS,
   buildAndamentosAuroraContext,
@@ -57,6 +58,19 @@ describe('podeEditarAndamento', () => {
   it('administrativo e demais papéis não editam (nesta liberação)', () => {
     for (const role of ['administrativo', 'comercial', 'cliente'] as const) {
       expect(podeEditarAndamento(role, { tipo: 'observacao' })).toBe(false)
+    }
+  })
+})
+
+describe('andamentoTipoPermitidoParaRole', () => {
+  it('estagiário lança qualquer tipo de andamento (liberado em 03/12/2026)', () => {
+    for (const tipo of ['observacao', 'decisao', 'outro'] as const) {
+      expect(andamentoTipoPermitidoParaRole('estagiario', tipo)).toBe(true)
+    }
+  })
+  it('comercial e cliente continuam sem lançar', () => {
+    for (const role of ['comercial', 'cliente'] as const) {
+      expect(andamentoTipoPermitidoParaRole(role, 'observacao')).toBe(false)
     }
   })
 })

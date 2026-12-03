@@ -293,15 +293,13 @@ export default function ProcessoDetail({
         </div>
         <div className="flex items-center gap-2">
           <ConferirTribunal processoId={processo.id} />
-          {role !== 'estagiario' && (
-            <button
-              onClick={() => setRegistrandoHoras(true)}
-              className="flex items-center gap-2 px-4 py-2.5 bg-[#145A5B] text-white text-sm font-medium rounded-xl hover:bg-[#1B6E70] transition-colors"
-              title="Registrar as horas de uma tarefa neste processo"
-            >
-              <Clock3 size={14} /> Registrar horas
-            </button>
-          )}
+          <button
+            onClick={() => setRegistrandoHoras(true)}
+            className="flex items-center gap-2 px-4 py-2.5 bg-[#145A5B] text-white text-sm font-medium rounded-xl hover:bg-[#1B6E70] transition-colors"
+            title="Registrar as horas de uma tarefa neste processo"
+          >
+            <Clock3 size={14} /> Registrar horas
+          </button>
           <button
             onClick={() => setEditing(true)}
             className="flex items-center gap-2 px-4 py-2.5 border border-[#e5e7eb] text-sm font-medium text-[#374151] rounded-xl hover:bg-[#f9fafb] transition-colors"
@@ -463,7 +461,7 @@ export default function ProcessoDetail({
               )}
 
               {tab === 'prazos' && (
-                <PrazosTab prazos={prazos} agendaItems={agendaItems} podeCriar={role !== 'estagiario'} onNovoCompromisso={setNovoCompromisso} />
+                <PrazosTab prazos={prazos} agendaItems={agendaItems} podeCriar onNovoCompromisso={setNovoCompromisso} />
               )}
 
               {tab === 'observacoes' && (
@@ -1120,9 +1118,7 @@ function AndamentosTab({
     [andamentosFiltrados],
   )
 
-  const tiposDisponiveis = role === 'estagiario' && !editingId
-    ? (['observacao'] as AndamentoTipo[])
-    : ANDAMENTO_TIPOS
+  const tiposDisponiveis = ANDAMENTO_TIPOS
 
   function limparForm() {
     setShowForm(false)
@@ -1141,7 +1137,7 @@ function AndamentosTab({
     setForm({
       ...ANDAMENTO_FORM_VAZIO,
       data_andamento: toInputDateTimeValue(),
-      tipo: role === 'estagiario' ? 'observacao' : 'outro',
+      tipo: 'outro',
       origem: 'manual',
     })
     setResponsavelOption(null)
@@ -1259,14 +1255,12 @@ function AndamentosTab({
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
-          {role !== 'estagiario' && (
-            <button
-              onClick={() => setShowAta(true)}
-              className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-[#145A5B]/40 text-[#145A5B] text-[12px] font-medium hover:bg-[#145A5B]/5 transition-colors"
-            >
-              <Gavel size={13} /> Ata de audiência
-            </button>
-          )}
+          <button
+            onClick={() => setShowAta(true)}
+            className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-[#145A5B]/40 text-[#145A5B] text-[12px] font-medium hover:bg-[#145A5B]/5 transition-colors"
+          >
+            <Gavel size={13} /> Ata de audiência
+          </button>
           {role !== 'estagiario' && (
             <button
               onClick={() => setShowEmail(true)}
@@ -1276,22 +1270,20 @@ function AndamentosTab({
               <Mail size={13} /> E-mail ao cliente
             </button>
           )}
-          {role !== 'estagiario' && (
-            <>
-              <button
-                onClick={() => onNovoCompromisso('prazo')}
-                className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-[#145A5B]/40 text-[#145A5B] text-[12px] font-medium hover:bg-[#145A5B]/5 transition-colors"
-              >
-                <CalendarRange size={13} /> Novo prazo
-              </button>
-              <button
-                onClick={() => onNovoCompromisso('audiencia')}
-                className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-[#145A5B]/40 text-[#145A5B] text-[12px] font-medium hover:bg-[#145A5B]/5 transition-colors"
-              >
-                <Landmark size={13} /> Nova audiência
-              </button>
-            </>
-          )}
+          <>
+            <button
+              onClick={() => onNovoCompromisso('prazo')}
+              className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-[#145A5B]/40 text-[#145A5B] text-[12px] font-medium hover:bg-[#145A5B]/5 transition-colors"
+            >
+              <CalendarRange size={13} /> Novo prazo
+            </button>
+            <button
+              onClick={() => onNovoCompromisso('audiencia')}
+              className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-[#145A5B]/40 text-[#145A5B] text-[12px] font-medium hover:bg-[#145A5B]/5 transition-colors"
+            >
+              <Landmark size={13} /> Nova audiência
+            </button>
+          </>
           <button
             onClick={abrirNovo}
             className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-[#145A5B] text-white text-[12px] font-medium hover:bg-[#1B6E70] transition-colors"
@@ -1327,9 +1319,7 @@ function AndamentosTab({
                 {editingId ? 'Editar andamento' : 'Novo andamento'}
               </p>
               <p className="text-[12px] text-[#6b7280] mt-1">
-                {role === 'estagiario' && !editingId
-                  ? 'Estagiário pode registrar apenas observações internas.'
-                  : 'Preencha os dados e salve para incluir o andamento na linha do tempo.'}
+                Preencha os dados e salve para incluir o andamento na linha do tempo.
               </p>
             </div>
             <button
