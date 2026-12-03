@@ -24,6 +24,11 @@ export async function POST(request: Request) {
   const b = await request.json().catch(() => null) as Record<string, unknown> | null
   if (!b) return NextResponse.json({ error: 'Dados inválidos.' }, { status: 400 })
 
+  // Dados lidos por IA só viram procuração depois de conferidos na tela.
+  if (b.lidoPorIA === true && b.confirmouRevisao !== true) {
+    return NextResponse.json({ error: 'Confirme que os dados foram conferidos com os documentos antes de gerar.' }, { status: 400 })
+  }
+
   const dados: DadosProcuracaoPF = {
     nome: str(b.nome, 200),
     nacionalidade: str(b.nacionalidade, 60),
