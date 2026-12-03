@@ -155,7 +155,7 @@ export default function Sidebar({ role, userId, devMode = false, isOpen = false,
       <nav className="flex-1 px-2.5 py-4 overflow-y-auto space-y-5">
         {visibleGroups.map((group) => (
           <div key={group.label}>
-            <p className="px-3 mb-1 text-[9px] font-semibold uppercase tracking-[0.14em] text-white/25">
+            <p className="px-3 mb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-white/50">
               {group.label}
             </p>
             <div className="space-y-0.5">
@@ -170,7 +170,7 @@ export default function Sidebar({ role, userId, devMode = false, isOpen = false,
                       'group relative flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-medium transition-all duration-150',
                       active
                         ? 'bg-white/[0.10] text-white shadow-[inset_0_0_0_1px_rgba(184,120,74,0.10)]'
-                        : 'text-white/46 hover:text-white/85 hover:bg-white/[0.055]'
+                        : 'text-white/72 hover:text-white hover:bg-white/[0.07]'
                     )}
                   >
                     {active && (
@@ -181,7 +181,7 @@ export default function Sidebar({ role, userId, devMode = false, isOpen = false,
                       strokeWidth={active ? 1.75 : 1.5}
                       className={cn(
                         'flex-shrink-0 transition-colors duration-150',
-                        active ? 'text-[var(--color-copper)]' : 'text-white/32 group-hover:text-white/62'
+                        active ? 'text-[var(--color-copper)]' : 'text-white/55 group-hover:text-white/80'
                       )}
                     />
                     <span className="flex-1 truncate">{item.label}</span>
@@ -199,7 +199,7 @@ export default function Sidebar({ role, userId, devMode = false, isOpen = false,
       {/* Rodapé */}
       <div className="mx-4 h-px bg-white/[0.06]" />
       <div className="px-5 py-3.5">
-        <p className="text-[9px] text-white/18 tracking-[0.12em] uppercase">
+        <p className="text-[9px] text-white/35 tracking-[0.12em] uppercase">
           P&V · Advocacia Empresarial
         </p>
       </div>
