@@ -1,0 +1,56 @@
+name: PLANILHA SEMANAL (Analisar tramitação)
+
+# Toda segunda-feira (8h em Brasília) roda a rotina que relê as três listas "Analisar tramitação processos 1/2/3" da agenda
+# pedvprazos@gmail.com, consulta o DJEN e grava os registros na PLANILHA SEMANAL do Kanban. Cada chamada ao PEDV faz um
+# PASSO (cabe nos 300 s da Vercel); este job repete até a resposta dizer "continuar": false.
+# Sem PLANILHA_SEMANAL_ATIVA=1 na Vercel a rotina só SIMULA (não escreve em cartão nenhum).
+# Teste manual: Actions → "PLANILHA SEMANAL" → Run workflow (modo simulacao, data opcional).
+
+on:
+  schedule:
+    - cron: '0 11 * * 1'
+  workflow_dispatch:
+    inputs:
+      modo:
+        description: 'simulacao (padrão, não escreve nos cartões) ou real (exige PLANILHA_SEMANAL_ATIVA=1 na Vercel)'
+        default: 'simulacao'
+      data:
+        description: 'Segunda-feira da lista (AAAA-MM-DD); vazio = a mais recente'
+        default: ''
+      reiniciar:
+        description: 'Só simulação: 1 = descarta a simulação anterior desta data e recomeça'
+        default: ''
+
+concurrency:
+  group: planilha-semanal
+  cancel-in-progress: false
+
+jobs:
+  rodar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Executar os passos da rotina
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          MODO: ${{ github.event.inputs.modo }}
+          DATA: ${{ github.event.inputs.data }}
+          REINICIAR: ${{ github.event.inputs.reiniciar }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then echo "Segredo CRON_SECRET não configurado no GitHub." >&2; exit 1; fi
+          case "$MODO" in ""|simulacao|real) ;; *) echo "modo inválido" >&2; exit 1;; esac
+          case "$DATA" in ""|[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;; *) echo "data inválida" >&2; exit 1;; esac
+          q=""
+          [ -n "$MODO" ] && q="${q}&modo=${MODO}"
+          [ -n "$DATA" ] && q="${q}&data=${DATA}"
+          [ "$REINICIAR" = "1" ] && q="${q}&reiniciar=1"
+          for i in $(seq 1 40); do
+            code=$(curl -sS -m 320 -o resposta.json -w '%{http_code}' -H "Authorization: Bearer $CRON_SECRET" "https://juridico.pessoaedoval.com.br/api/cron/planilha-semanal?x=1${q}")
+            echo "Passo $i — HTTP $code"
+            # Mostra só o essencial (a resposta nunca traz credenciais nem texto das descrições da agenda).
+            jq -c '{ok, status, continuar, modo, dataLista, progresso, erro}' resposta.json || cat resposta.json
+            if [ "$code" != "200" ]; then jq . resposta.json || true; exit 1; fi
+            [ "$(jq -r '.continuar' resposta.json)" = "true" ] || { jq '.resumo | del(.previstos)' resposta.json; exit 0; }
+            sleep 20
+          done
+          echo "Limite de passos atingido sem concluir; a próxima chamada continua de onde parou." >&2; exit 1
