@@ -52,7 +52,7 @@ function destinoFake(existentes: Array<{ descricao: string; referencia: string }
   const criados: Array<{ titulo: string; marcador: string; comentario: string }> = []
   const d: Destino = {
     nome: 'pedv',
-    historico: async () => ({ porCnj: new Map(), avisos: [] }),
+    historico: async () => ({ porCnj: new Map(), avisos: [], inicioRegistro: '2026-11-01T12:00:00Z' }),
     existentes: async () => [...existentes, ...criados.map((c, i) => ({ descricao: c.marcador, referencia: `card${i}` }))],
     criar: vi.fn(async r => { criados.push(r); return { referencia: `card${criados.length}` } }),
   }
