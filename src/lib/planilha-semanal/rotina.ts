@@ -10,6 +10,7 @@ import type { PassagemDiaria } from './cartao'
 import { comentarioFalha, comentarioRegistro, idsDoMarcador, marcadorFalha, marcadorPublicacoes, tituloFalha, tituloRegistro } from './cartao'
 import { escolherDestino, type Destino } from './destino'
 import { consultarProcesso, type ResultadoConsulta } from './djen'
+import { coberturaCompleta, diaDoRegistro } from './historico'
 import { deveInterromper, planejarRegistros, type ResultadoProcesso } from './planejar'
 import { calcularJanelas, erroSeguro, extrairProcessos, hojeBrasilia, normalizarTexto, segundaDaLista, TITULOS_LISTAS, type Janelas } from './util'
 import { digitosCnj } from '@/lib/ingest/planilha-diaria'
@@ -232,10 +233,11 @@ async function registrar(e: EntradaRegistrar): Promise<{ resumo: Resumo; pendent
 
   // Histórico da PLANILHA DIÁRIA (informativo): falha aqui não impede o registro.
   let historico = new Map<string, PassagemDiaria[]>()
+  let inicioRegistro: string | null = null
   if (plano.grupos.length) {
     try {
       const h = await destino.historico(plano.grupos.map(g => g.cnj), janelas.semanaAnterior)
-      historico = h.porCnj; avisos.push(...h.avisos)
+      historico = h.porCnj; avisos.push(...h.avisos); inicioRegistro = h.inicioRegistro
     } catch (err) { avisos.push(`Histórico da PLANILHA DIÁRIA indisponível: ${erroSeguro(err)}. Os registros dizem "não localizado" sem verificação.`) }
   }
   const existentes = plano.grupos.length || plano.falhas.length ? await destino.existentes() : []
@@ -256,7 +258,7 @@ async function registrar(e: EntradaRegistrar): Promise<{ resumo: Resumo; pendent
       resumo.jaTratadas += g.publicacoes.length
       continue
     }
-    const dados = { cnj: g.cnj, publicacoes: g.publicacoes, passagens: historico.get(digitosCnj(g.cnj)!) ?? [], semanaAnterior: janelas.semanaAnterior, diasUteisPrazo: e.diasUteis, geradoEm: e.agora }
+    const dados = { cnj: g.cnj, publicacoes: g.publicacoes, passagens: historico.get(digitosCnj(g.cnj)!) ?? [], semanaAnterior: janelas.semanaAnterior, diasUteisPrazo: e.diasUteis, geradoEm: e.agora, verificacaoCompleta: coberturaCompleta(inicioRegistro, janelas.semanaAnterior), registroDesde: diaDoRegistro(inicioRegistro) }
     const titulo = tituloRegistro(dados), comentario = comentarioRegistro(dados)
     if (modo === 'simulacao') { resumo.registrosPrevistos++; if (previstos.length < 80) previstos.push({ tipo: 'publicacao', cnj: g.cnj, titulo, comentario }); continue }
     try {
