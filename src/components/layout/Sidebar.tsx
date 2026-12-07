@@ -200,7 +200,7 @@ export default function Sidebar({ role, userId, devMode = false, isOpen = false,
       <div className="mx-4 h-px bg-white/[0.06]" />
       <div className="px-5 py-3.5">
         <p className="text-[9px] text-white/35 tracking-[0.12em] uppercase">
-          P&V · Advocacia Empresarial
+          P&V · Advocacia
         </p>
       </div>
     </aside>

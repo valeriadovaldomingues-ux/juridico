@@ -149,7 +149,7 @@ export default function LoginPage() {
         </div>
 
         <p className="text-center text-[11px] text-[var(--color-ink-3)] mt-6">
-          © {new Date().getFullYear()} Pessoa e do Val Advocacia Empresarial
+          © {new Date().getFullYear()} Pessoa e do Val Advocacia
         </p>
       </div>
     </div>

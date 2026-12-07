@@ -465,7 +465,7 @@ function headerXml() {
   const content = [
     paragraph('P&V', { font: FOLHA_PADRAO_2026.fonteTitulo, bold: true, size: 34, color: FOLHA_PADRAO_2026.azul, align: 'center', after: 0 }),
     paragraph('PESSOA E DO VAL', { font: FOLHA_PADRAO_2026.fonteTitulo, bold: true, size: 24, color: FOLHA_PADRAO_2026.azul, align: 'center', after: 0 }),
-    paragraph('ADVOCACIA EMPRESARIAL', { font: FOLHA_PADRAO_2026.fonteCorpo, bold: true, size: 14, color: FOLHA_PADRAO_2026.cobre, align: 'center', after: 80 }),
+    paragraph('ADVOCACIA', { font: FOLHA_PADRAO_2026.fonteCorpo, bold: true, size: 14, color: FOLHA_PADRAO_2026.cobre, align: 'center', after: 80 }),
     linhaDecorativa(),
   ].join('')
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${content}</w:hdr>`
