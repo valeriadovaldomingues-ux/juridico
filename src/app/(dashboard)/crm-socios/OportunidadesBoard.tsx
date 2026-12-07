@@ -112,7 +112,7 @@ function Coluna({
   const t = totaisPorEtapa(ops, hoje)[etapa]
 
   return (
-    <div className="flex-shrink-0 w-[256px] flex flex-col">
+    <div className="flex-1 min-w-[256px] max-w-[420px] flex flex-col">
       <div className="rounded-t-2xl px-4 py-3" style={{ backgroundColor: paleta.headerBg }}>
         <div className="flex items-center justify-between">
           <span className="text-[11px] font-bold uppercase tracking-wider" style={{ color: paleta.text }}>

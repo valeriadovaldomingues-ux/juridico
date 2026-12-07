@@ -584,7 +584,7 @@ export default function CobrancasPage({ initialCobrancas, clientes, processos, r
   const deleteBlockReason = selected ? getDeleteBlockReason(selected) : null
 
   return (
-    <div className="space-y-5 max-w-[1800px]">
+    <div className="space-y-5">
       <div className="flex items-center justify-between gap-3">
         <div>
           <h1 className="text-[22px] font-semibold text-[#0f1923] tracking-tight flex items-center gap-2">

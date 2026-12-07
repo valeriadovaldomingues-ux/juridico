@@ -173,7 +173,7 @@ export default function ComercialPage({ initialLeads, profiles, currentUserId, r
   const tabs: [Tab, string][] = [['funil', 'Funil'], ['lista', 'Lista'], ['relatorios', 'Relatórios']]
 
   return (
-    <div className="flex flex-col gap-5 max-w-[1400px]">
+    <div className="flex flex-col gap-5">
 
       {/* ── Header ── */}
       <div className="flex items-center justify-between">

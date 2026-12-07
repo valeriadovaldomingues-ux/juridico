@@ -56,7 +56,7 @@ export default function HorasPage({ podeRegistrar = true, podeValor = false }: {
   const labelCls = 'block text-[11px] font-semibold text-[var(--color-ink-3)] uppercase tracking-wider mb-1.5'
 
   return (
-    <div className="space-y-6 max-w-5xl">
+    <div className="space-y-6">
       {registrando && (
         <RegistrarHorasModal
           podeValor={podeValor}

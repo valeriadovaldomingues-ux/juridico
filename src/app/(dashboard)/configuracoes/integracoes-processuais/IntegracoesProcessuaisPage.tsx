@@ -106,7 +106,7 @@ export default function IntegracoesProcessuaisPage() {
   }, [])
 
   return (
-    <div className="space-y-6 max-w-[1800px]">
+    <div className="space-y-6">
       <div className="flex flex-col gap-2">
         <h1 className="text-[22px] font-semibold text-[#0f1923] tracking-tight">Integrações Processuais</h1>
         <p className="text-[13px] text-[#7a8899]">

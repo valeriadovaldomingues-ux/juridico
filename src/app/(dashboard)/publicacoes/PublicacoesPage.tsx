@@ -1532,7 +1532,7 @@ export default function PublicacoesPage({
   }
 
   return (
-    <div className={cn('space-y-5', modoTrabalho ? 'max-w-5xl' : 'max-w-[1800px]')}>
+    <div className={cn('space-y-5', modoTrabalho ? 'max-w-5xl' : '')}>
 
       {/* ── Modo Trabalho banner ── */}
       {modoTrabalho && (

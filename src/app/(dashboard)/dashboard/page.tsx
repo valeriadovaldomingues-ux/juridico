@@ -326,7 +326,7 @@ export default async function DashboardPage() {
     ? Math.round((processosComMovimentacao / (totalProcessosAtivos ?? 1)) * 100) : 0
 
   return (
-    <div className="internal-page space-y-6 max-w-[1800px]">
+    <div className="internal-page space-y-6">
 
       {/* ── Header ───────────────────────────────────────────────────────────── */}
       <div className="relative overflow-hidden rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] px-5 py-5 sm:px-7 sm:py-6 shadow-[0_18px_48px_rgba(13,34,53,0.06)]">

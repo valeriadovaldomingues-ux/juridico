@@ -546,7 +546,7 @@ export default function FerramentasPdfPage() {
   const activeTool = useMemo(() => TOOL_TABS.find(tool => tool.id === active) ?? TOOL_TABS[0], [active])
 
   return (
-    <div className="internal-page max-w-[1800px] space-y-6">
+    <div className="internal-page space-y-6">
       <div className="relative overflow-hidden rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] px-5 py-5 sm:px-7 sm:py-6 shadow-[0_18px_48px_rgba(13,34,53,0.06)]">
         <div className="absolute inset-y-0 right-0 w-1/2 bg-gradient-to-l from-[var(--color-petrol-light)] to-transparent pointer-events-none" />
         <div className="relative">

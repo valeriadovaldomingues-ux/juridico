@@ -203,7 +203,7 @@ export default function DespesasPage({ despesas: inicial, podeExcluir }: Props) 
   }
 
   return (
-    <div className="space-y-5 max-w-[1800px]">
+    <div className="space-y-5">
       {/* Cabeçalho */}
       <div className="flex items-center justify-between">
         <div>

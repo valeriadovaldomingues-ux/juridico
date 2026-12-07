@@ -43,7 +43,7 @@ export default function ReunioesPage({ reunioes, tarefas, equipe, podeCriar, pod
   }, [tarefas])
 
   return (
-    <div className="space-y-6 max-w-5xl">
+    <div className="space-y-6">
       <div className="flex items-start justify-between gap-4 flex-wrap rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] px-5 py-5 sm:px-7 sm:py-6 shadow-[0_18px_48px_rgba(13,34,53,0.06)]">
         <div>
           <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[var(--color-copper)] mb-2">Gestão interna</p>
