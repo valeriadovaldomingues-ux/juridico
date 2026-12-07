@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { createServiceClient } from '@/lib/supabase/service'
 import { apiGuard } from '@/lib/auth/api-guard'
 import { notificarMovimentacaoInpiNoTrello } from '@/lib/inpi/trello-notify'
 import type { UserRole } from '@/types'
@@ -55,7 +56,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   // Best-effort (a função em si nunca lança) — aguarda pra não perder a
   // chamada quando a função serverless congela logo após a resposta.
-  await notificarMovimentacaoInpiNoTrello(supabase, {
+  // Service role: a chave do Trello é legível só por gerente/sócio, e quem lança a movimentação pode ser advogado.
+  await notificarMovimentacaoInpiNoTrello(createServiceClient(), {
     processo: { numero_processo: processo.numero_processo, titulo: processo.titulo, cliente: processo.cliente },
     movimentacao: { descricao: data.descricao, rpi_data: data.rpi_data, codigo_despacho: data.codigo_despacho, origem: 'manual' },
   })
