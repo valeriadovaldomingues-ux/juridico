@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createClient as createServiceClient } from '@supabase/supabase-js'
 import { apiGuard } from '@/lib/auth/api-guard'
+import { podeAtualizarDoTrello } from '@/lib/auth/acesso-por-usuario'
 import { liberarSincronizacoesTravadas, syncTrelloBoard } from '@/lib/trello/sync'
 import type { UserRole } from '@/types'
 
@@ -16,14 +17,16 @@ export const maxDuration = 300
 /**
  * POST /api/kanban/sincronizar — atualiza o Kanban a partir do Trello, para qualquer pessoa da equipe.
  * O workflow agendado do GitHub dispara só 2–3 vezes por dia, então a tela pede a atualização sozinha.
- * Body opcional: { manual: true } (botão "Atualizar do Trello") usa um intervalo mínimo menor.
+ * Body opcional: { manual: true } (botão "Atualizar do Trello", só de quem pode) força o Trello sobre o PEDV.
  */
 export async function POST(request: Request) {
   const auth = await apiGuard(ALLOWED)
   if (auth instanceof NextResponse) return auth
 
   const body = await request.json().catch(() => ({}))
-  const intervalo = body?.manual === true ? INTERVALO_MANUAL_MS : INTERVALO_AUTOMATICO_MS
+  // Forçar (o Trello vence em tudo) só para quem tem o botão; para os demais vale a atualização que preserva o PEDV.
+  const forcar = body?.manual === true && podeAtualizarDoTrello(auth.userId)
+  const intervalo = forcar ? INTERVALO_MANUAL_MS : INTERVALO_AUTOMATICO_MS
 
   // Service role: a RLS de trello_* e kanban_tasks é restrita a gerente/sócio, e a sincronização grava nelas
   const supabase = createServiceClient(
@@ -68,7 +71,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    await syncTrelloBoard(integration.id, auth.userId, supabase, { forcar: body?.manual === true })
+    await syncTrelloBoard(integration.id, auth.userId, supabase, { forcar })
     return NextResponse.json({ status: 'sincronizado' })
   } catch (err) {
     console.error('[kanban/sincronizar]', err)

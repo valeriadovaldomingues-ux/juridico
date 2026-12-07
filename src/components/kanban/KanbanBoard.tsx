@@ -7,6 +7,7 @@ import {
 } from '@dnd-kit/core'
 import { EyeOff, RefreshCw, Search, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
+import { podeAtualizarDoTrello } from '@/lib/auth/acesso-por-usuario'
 import {
   getKanbanTasks,
   createTask,
@@ -569,16 +570,20 @@ export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
                 {avisoSync || `Atualizado às ${atualizadoEm!.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`}
               </span>
             )}
-            <button
-              type="button"
-              onClick={() => sincronizar(true)}
-              disabled={sincronizando}
-              className="flex items-center gap-1.5 text-[12px] font-medium text-[var(--color-ink-2)] px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-white hover:bg-[var(--color-surface-warm)] disabled:opacity-60"
-              title="Traz do Trello tudo o que está lá (lista, responsável, prazo, título), inclusive por cima do que foi mudado só aqui. A atualização automática só traz o que mudou no Trello."
-            >
-              <RefreshCw size={12} className={sincronizando ? 'animate-spin' : ''} />
-              {sincronizando ? 'Atualizando…' : 'Atualizar do Trello'}
-            </button>
+            {podeAtualizarDoTrello(currentUser?.id) && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (window.confirm('Isto troca, em TODOS os cartões, o prazo, o status, o responsável e o título pelo que está no Trello, e DESFAZ o que a equipe mudou só aqui. Continuar?')) sincronizar(true)
+                }}
+                disabled={sincronizando}
+                className="flex items-center gap-1.5 text-[12px] font-medium text-[var(--color-ink-2)] px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-white hover:bg-[var(--color-surface-warm)] disabled:opacity-60"
+                title="Traz do Trello tudo o que está lá (lista, responsável, prazo, título), inclusive por cima do que foi mudado só aqui. A atualização automática só traz o que mudou no Trello."
+              >
+                <RefreshCw size={12} className={sincronizando ? 'animate-spin' : ''} />
+                {sincronizando ? 'Atualizando…' : 'Atualizar do Trello'}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => salvarRecolhidas([
