@@ -65,7 +65,7 @@ export async function POST(request: NextRequest) {
 
     await serviceClient
       .from('profiles')
-      .update({ nome, role })
+      .update({ nome, role, ativo: true }) // conta nova nasce inativa no banco; criada por aqui, entra ativa
       .eq('id', newUser.user.id)
 
     return NextResponse.json({ id: newUser.user.id }, { status: 201 })
