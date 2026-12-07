@@ -73,7 +73,7 @@ export default function QuadroColuna({ id, nome, cor, tasks, colorMap, onEdit, o
   }
 
   return (
-    <div className="flex flex-col w-[300px] min-w-[300px] max-h-[calc(100vh-230px)] rounded-2xl bg-[var(--color-surface-warm)]/80 border border-[var(--color-border)]">
+    <div ref={setNodeRef} className="flex flex-col w-[300px] min-w-[300px] max-h-[calc(100vh-230px)] rounded-2xl bg-[var(--color-surface-warm)]/80 border border-[var(--color-border)]">
       <div className="flex items-center gap-2.5 px-3 pt-3 pb-2 shrink-0">
         <div
           className="w-8 h-8 rounded-lg flex items-center justify-center text-white text-[11px] font-bold shrink-0"
@@ -115,7 +115,6 @@ export default function QuadroColuna({ id, nome, cor, tasks, colorMap, onEdit, o
       <SeletorOrdenacao valor={ordenacao} onChange={onOrdenar} titulo={`Ordenar a coluna de ${nome}`} className="px-3 pb-2 shrink-0" />
 
       <div
-        ref={setNodeRef}
         className={cn(
           'flex-1 overflow-y-auto px-2 pb-2 space-y-2 min-h-[80px] rounded-b-2xl transition-colors',
           isOver && 'bg-[var(--color-petrol-light)] ring-2 ring-inset ring-[var(--color-copper)]/25',
