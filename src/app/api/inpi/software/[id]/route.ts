@@ -3,7 +3,7 @@ import { createClient } from '@/lib/supabase/server'
 import { apiGuard } from '@/lib/auth/api-guard'
 import { isUUID } from '@/lib/portal/validate'
 import { removeFileFromStorage } from '@/lib/central-arquivos/storage'
-import { TIPO_SOFTWARE, validarSoftware } from '@/lib/inpi/software'
+import { TIPO_SOFTWARE, certificadoDoRegistro, validarSoftware } from '@/lib/inpi/software'
 import { DUPLICADO, EDITAR_SOFTWARE, SELECT_SOFTWARE, numeroJaCadastrado } from '@/lib/inpi/software-servidor'
 
 type Ctx = { params: Promise<{ id: string }> }
@@ -44,6 +44,6 @@ export async function DELETE(_req: NextRequest, { params }: Ctx) {
   const { data, error } = await supabase.from('inpi_processos').delete().eq('id', id).eq('tipo', TIPO_SOFTWARE).select('certificado_path').maybeSingle()
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   if (!data) return NextResponse.json({ error: 'Registro de software não encontrado.' }, { status: 404 })
-  if (data.certificado_path) await removeFileFromStorage(data.certificado_path)
+  if (certificadoDoRegistro(data.certificado_path, id)) await removeFileFromStorage(data.certificado_path)
   return new NextResponse(null, { status: 204 })
 }

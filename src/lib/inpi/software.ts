@@ -17,6 +17,18 @@ export type SituacaoSoftware = keyof typeof SITUACAO_SOFTWARE
 
 export const CERTIFICADO_MAX_BYTES = 4 * 1024 * 1024 // a hospedagem recusa envios maiores que isso
 
+export const PASTA_CERTIFICADOS = 'inpi-software'
+
+/**
+ * O arquivo só é entregue ou apagado se estiver na pasta DESTE registro, no formato que o próprio sistema grava
+ * (pasta/registro/ano/mês/dia/uuid-nome). O caminho vem do banco e o acesso ao armazenamento é privilegiado:
+ * sem barras extras nem trechos ".." que levem a outro arquivo.
+ */
+export function certificadoDoRegistro(caminho: string | null | undefined, id: string): caminho is string {
+  if (!caminho || !/^[0-9a-f-]{36}$/i.test(id)) return false
+  return new RegExp(`^${PASTA_CERTIFICADOS}/${id}/\\d{4}/\\d{2}/\\d{2}/[0-9a-f-]{36}-[A-Za-z0-9._-]+$`, 'i').test(caminho)
+}
+
 /** Chave para comparar números: ignora pontuação, espaços, maiúsculas e o prefixo "BR". Igual ao índice do banco. */
 export const chaveNumeroSoftware = (numero: string) => numero.toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^BR/, '')
 

@@ -5,11 +5,10 @@ import { apiGuard } from '@/lib/auth/api-guard'
 import { isUUID } from '@/lib/portal/validate'
 import { buildCentralArquivosStoragePath, removeFileFromStorage, uploadFileToStorage } from '@/lib/central-arquivos/storage'
 import { CENTRAL_ARQUIVOS_BUCKET } from '@/lib/central-arquivos/types'
-import { CERTIFICADO_MAX_BYTES, TIPO_SOFTWARE } from '@/lib/inpi/software'
+import { CERTIFICADO_MAX_BYTES, PASTA_CERTIFICADOS, TIPO_SOFTWARE, certificadoDoRegistro } from '@/lib/inpi/software'
 import { EDITAR_SOFTWARE, SELECT_SOFTWARE, VER_SOFTWARE } from '@/lib/inpi/software-servidor'
 
 type Ctx = { params: Promise<{ id: string }> }
-const PREFIXO = 'inpi-software'
 
 async function buscar(id: string) {
   const supabase = await createClient()
@@ -25,8 +24,8 @@ export async function GET(_req: NextRequest, { params }: Ctx) {
   if (!isUUID(id)) return NextResponse.json({ error: 'Registro inválido.' }, { status: 400 })
 
   const { registro } = await buscar(id)
-  // só entrega arquivos da pasta de certificados, ainda que o caminho gravado tenha sido adulterado
-  if (!registro?.certificado_path?.startsWith(`${PREFIXO}/`)) return NextResponse.json({ error: 'Este registro não tem certificado anexado.' }, { status: 404 })
+  // só entrega arquivo da pasta deste registro, ainda que o caminho gravado tenha sido adulterado
+  if (!registro || !certificadoDoRegistro(registro.certificado_path, id)) return NextResponse.json({ error: 'Este registro não tem certificado anexado.' }, { status: 404 })
   const { data, error } = await createServiceClient().storage.from(CENTRAL_ARQUIVOS_BUCKET)
     .createSignedUrl(registro.certificado_path, 300, { download: registro.certificado_nome ?? 'certificado.pdf' })
   if (error || !data?.signedUrl) return NextResponse.json({ error: 'Não foi possível gerar o link do certificado.' }, { status: 500 })
@@ -51,7 +50,7 @@ export async function POST(req: NextRequest, { params }: Ctx) {
 
   const anterior = registro.certificado_path
   const pdf = new File([arquivo], arquivo.name, { type: 'application/pdf' })
-  const caminho = buildCentralArquivosStoragePath({ originalName: arquivo.name, folderId: id, prefix: PREFIXO })
+  const caminho = buildCentralArquivosStoragePath({ originalName: arquivo.name, folderId: id, prefix: PASTA_CERTIFICADOS })
   try {
     await uploadFileToStorage(caminho, pdf)
   } catch {
@@ -64,6 +63,6 @@ export async function POST(req: NextRequest, { params }: Ctx) {
     await removeFileFromStorage(caminho)
     return NextResponse.json({ error: error.message }, { status: 500 })
   }
-  if (anterior?.startsWith(`${PREFIXO}/`)) await removeFileFromStorage(anterior)
+  if (certificadoDoRegistro(anterior, id)) await removeFileFromStorage(anterior)
   return NextResponse.json(data)
 }

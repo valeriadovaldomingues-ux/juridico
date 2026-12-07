@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest, NextResponse } from 'next/server'
 import { bancoEmMemoria } from '@/lib/inpi/testing/banco-em-memoria'
-import { buscarSoftware, chaveNumeroSoftware, validarSoftware } from '@/lib/inpi/software'
+import { buscarSoftware, certificadoDoRegistro, chaveNumeroSoftware, validarSoftware } from '@/lib/inpi/software'
 
 const estado = vi.hoisted(() => ({ banco: null as unknown as ReturnType<typeof import('@/lib/inpi/testing/banco-em-memoria').bancoEmMemoria>, papel: 'advogado', arquivos: new Set<string>() }))
 
@@ -11,7 +11,7 @@ vi.mock('@/lib/auth/api-guard', () => ({
   apiGuard: async (papeis: string[]) => (papeis.includes(estado.papel) ? { userId: 'u1', role: estado.papel } : NextResponse.json({ error: 'Sem permissão' }, { status: 403 })),
 }))
 vi.mock('@/lib/central-arquivos/storage', () => ({
-  buildCentralArquivosStoragePath: (p: { originalName: string; folderId: string; prefix: string }) => `${p.prefix}/${p.folderId}/${estado.arquivos.size}-${p.originalName}`,
+  buildCentralArquivosStoragePath: (p: { originalName: string; folderId: string; prefix: string }) => `${p.prefix}/${p.folderId}/2026/12/07/${crypto.randomUUID()}-${p.originalName}`,
   uploadFileToStorage: async (caminho: string) => { estado.arquivos.add(caminho); return caminho },
   removeFileFromStorage: async (caminho: string) => { estado.arquivos.delete(caminho) },
 }))
@@ -87,6 +87,25 @@ describe('aceite: registro de software', () => {
     estado.papel = 'socio'
     expect((await excluir(new NextRequest('http://teste/api'), ctx(novo.id))).status).toBe(204)
     expect(estado.arquivos.size).toBe(0)
+  })
+
+  it('não baixa nem apaga arquivo fora da pasta do próprio registro, mesmo com o caminho adulterado', async () => {
+    const novo = await (await criar(json('POST', AURORA))).json()
+    const outro = '22222222-2222-4222-8222-222222222222'
+    const arquivo = `${crypto.randomUUID()}-doc.pdf`
+    expect(certificadoDoRegistro(`inpi-software/${novo.id}/2026/12/07/${arquivo}`, novo.id)).toBe(true)
+    const adulterados = [
+      `inpi-software/${novo.id}/../../reunioes/ata.pdf`, `inpi-software/${novo.id}/2026/12/07/../../../../x.pdf`,
+      `inpi-software/${novo.id}/2026/12/07/%2e%2e%2f${arquivo}`, `inpi-software/${outro}/2026/12/07/${arquivo}`, 'reunioes/ata.pdf',
+    ]
+    estado.papel = 'socio'
+    for (const caminho of adulterados) {
+      estado.banco.linhas.find(p => p.id === novo.id)!.certificado_path = caminho
+      expect((await baixar(new NextRequest('http://teste/api'), ctx(novo.id))).status, caminho).toBe(404)
+    }
+    estado.arquivos.add('reunioes/ata.pdf')
+    await excluir(new NextRequest('http://teste/api'), ctx(novo.id))
+    expect(estado.arquivos.has('reunioes/ata.pdf')).toBe(true)
   })
 
   it('valida só o necessário: datas opcionais, sem máscara de nove dígitos', () => {
