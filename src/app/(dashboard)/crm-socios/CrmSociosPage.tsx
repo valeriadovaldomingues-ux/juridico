@@ -103,7 +103,7 @@ export default function CrmSociosPage({ oportunidadesIniciais, perfis, usuarioAt
   ]
 
   return (
-    <div className="flex flex-col gap-5 max-w-[1500px]">
+    <div className="flex flex-col gap-5">
       {/* Cabeçalho */}
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div>

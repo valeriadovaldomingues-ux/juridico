@@ -27,7 +27,7 @@ export default async function EmpresasPorDonoPage() {
   }))
 
   return (
-    <div className="internal-page space-y-5 max-w-[1800px]">
+    <div className="internal-page space-y-5">
       <div className="flex items-center gap-3">
         <Link href="/clientes" className="flex items-center gap-1.5 text-[13px] text-[#6b7280] hover:text-[#1a1d23]"><ArrowLeft size={14} /> Contatos</Link>
         <span className="text-[#d1d5db]">/</span>

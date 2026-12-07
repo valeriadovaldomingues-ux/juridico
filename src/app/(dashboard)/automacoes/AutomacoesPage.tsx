@@ -102,7 +102,7 @@ export default function AutomacoesPage({ initialAutomations, initialTemplates }:
   const inactiveCount = automations.length - activeCount
 
   return (
-    <div className="max-w-5xl mx-auto space-y-6">
+    <div className="mx-auto space-y-6">
 
       {/* Header */}
       <div className="flex items-start justify-between">

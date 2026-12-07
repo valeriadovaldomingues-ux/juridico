@@ -181,7 +181,7 @@ function FunilColuna({
   const leadsPrados = leads.filter(l => diasDesdeAtualizacao(l.updated_at) >= 7).length
 
   return (
-    <div className="flex-shrink-0 w-[248px] flex flex-col">
+    <div className="flex-1 min-w-[248px] max-w-[420px] flex flex-col">
       {/* Header */}
       <div
         className="rounded-t-2xl px-4 py-3"

@@ -170,7 +170,7 @@ export default function UsuariosPage({
   const inativos = usuarios.length - ativos
 
   return (
-    <div className="space-y-5 max-w-5xl">
+    <div className="space-y-5">
 
       {/* Header da página */}
       <div className="flex items-start justify-between gap-4">
