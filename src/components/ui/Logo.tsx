@@ -29,7 +29,7 @@ function LogoImg({
     // eslint-disable-next-line @next/next/no-img-element
     <img
       src={LOGO_SRC}
-      alt="Pessoa e do Val Advocacia Empresarial"
+      alt="Pessoa e do Val Advocacia"
       width={width}
       height={height}
       className={className}
@@ -75,7 +75,7 @@ export default function Logo({
         </div>
         <div>
           <p className="font-brand text-white font-semibold text-[17px] leading-none">Pessoa e do Val</p>
-          <p className="text-[var(--color-copper)]/70 text-[8px] mt-0.5 tracking-[0.16em] uppercase">Advocacia Empresarial</p>
+          <p className="text-[var(--color-copper)]/70 text-[8px] mt-0.5 tracking-[0.16em] uppercase">Advocacia</p>
         </div>
       </div>
     )
@@ -89,7 +89,7 @@ export default function Logo({
       </div>
       <div className="text-center">
         <h1 className={`font-brand text-[22px] font-semibold leading-none ${textPrimary}`}>Pessoa e do Val</h1>
-        <p className={`text-[10px] mt-1 tracking-[0.16em] uppercase ${textAccent}`}>Advocacia Empresarial</p>
+        <p className={`text-[10px] mt-1 tracking-[0.16em] uppercase ${textAccent}`}>Advocacia</p>
       </div>
     </div>
   )

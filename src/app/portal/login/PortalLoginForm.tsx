@@ -247,7 +247,7 @@ export default function PortalLoginForm({ destino }: { destino: string }) {
 
       <div className="mt-8 flex flex-col items-center gap-3">
         <div className="w-16 h-px bg-[var(--color-copper)] opacity-30" />
-        <p className="text-[9px] text-white/30 tracking-[0.2em] uppercase text-center">P&amp;V · Pessoa e do Val Advocacia Empresarial</p>
+        <p className="text-[9px] text-white/30 tracking-[0.2em] uppercase text-center">P&amp;V · Pessoa e do Val Advocacia</p>
       </div>
     </div>
   )
