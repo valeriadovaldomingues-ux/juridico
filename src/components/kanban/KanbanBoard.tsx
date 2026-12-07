@@ -24,6 +24,7 @@ import {
   type ListaMapeada,
 } from '@/lib/kanban.service'
 import { aplicarOrdens, calcularOrdens, chaveColuna } from '@/lib/kanban/mover'
+import { entraNoQuadroEscritorio } from '@/lib/kanban/quadro'
 import PersonalBoard from './PersonalBoard'
 import QuadroColuna from './QuadroColuna'
 import KanbanCard from './KanbanCard'
@@ -59,10 +60,9 @@ function lerRecolhidas(): string[] {
 
 interface Processo { id: string; titulo: string; numero_processo?: string | null }
 
-// O quadro do escritório é o espelho do Trello (a equipe trabalha lá): mostra só os cartões que vieram de lá.
-// Tarefas da Agenda, de publicações e manuais ficam no "Meu quadro" e nas suas próprias telas.
+// Quais cartões cada quadro mostra: ver entraNoQuadroEscritorio.
 function doQuadro(view: 'personal' | 'office', tasks: KanbanTask[]): KanbanTask[] {
-  return view === 'office' ? tasks.filter(t => t.origem === 'trello') : tasks
+  return view === 'office' ? tasks.filter(entraNoQuadroEscritorio) : tasks
 }
 
 export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
