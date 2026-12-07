@@ -3,6 +3,15 @@ import type { AnexoTrello, ChecklistTrello, ComentarioTrello, FonteTrello } from
 
 const BASE = 'https://api.trello.com/1'
 const HOSTS = new Set(['trello.com', 'api.trello.com'])
+const DOWNLOAD = /^\/1\/cards\/([A-Za-z0-9]+)\/attachments\/([A-Za-z0-9]+)\/download\/[^/]+$/
+
+/** A credencial só pode ir para o download de um anexo: um link qualquer do Trello não serve. */
+function lerDownload(url: string) {
+  if (!URL.canParse(url)) return null
+  const alvo = new URL(url)
+  const partes = alvo.protocol === 'https:' && HOSTS.has(alvo.hostname) ? DOWNLOAD.exec(alvo.pathname) : null
+  return partes ? { alvo, cardId: partes[1], anexoId: partes[2] } : null
+}
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- respostas externas, lidas campo a campo */
 export function fonteDoTrello(boardId: string, chave: string, token: string): FonteTrello {
@@ -35,10 +44,14 @@ export function fonteDoTrello(boardId: string, chave: string, token: string): Fo
       }))
     },
     async anexos(desde) {
-      const montar = (cardId: string, x: any, data: string, membroId: string | null): AnexoTrello => ({
-        id: x.id, cardId, nome: x.name ?? 'anexo', url: x.url ?? '', tamanho: x.bytes ?? null, tipo: x.mimeType || null, data, membroId,
-        enviado: x.isUpload ?? /^https:\/\/(api\.)?trello\.com\//.test(x.url ?? ''),
-      })
+      const montar = (cardId: string, x: any, data: string, membroId: string | null): AnexoTrello => {
+        const d = lerDownload(x.url ?? '')
+        return {
+          id: x.id, cardId, nome: x.name ?? 'anexo', url: x.url ?? '', tamanho: x.bytes ?? null, tipo: x.mimeType || null, data, membroId,
+          // As ações recentes não trazem isUpload: vale o endereço, desde que seja o download deste mesmo anexo.
+          enviado: x.isUpload ?? (d?.cardId === cardId && d?.anexoId === x.id),
+        }
+      }
       if (desde) {
         const acoes = await paginar(`/boards/${boardId}/actions?filter=addAttachmentToCard${desdeQs(desde)}`)
         return acoes.filter(a => a.data?.attachment?.url).map(a => montar(a.data?.card?.id ?? '', a.data.attachment, a.date, a.idMemberCreator ?? null))
@@ -54,10 +67,10 @@ export function fonteDoTrello(boardId: string, chave: string, token: string): Fo
       }))
     },
     async baixar(url) {
-      const alvo = new URL(url)
-      if (alvo.protocol !== 'https:' || !HOSTS.has(alvo.hostname)) throw new Error('endereço fora do Trello')
+      const d = lerDownload(url)
+      if (!d) throw new Error('não é um download de anexo do Trello')
       // No redirecionamento para outro domínio o navegador/Node retira o cabeçalho de autorização.
-      const r = await fetch(alvo, { headers: cabecalhos, cache: 'no-store' })
+      const r = await fetch(d.alvo, { headers: cabecalhos, cache: 'no-store' })
       if (!r.ok) throw new Error(`Trello ${r.status}`)
       return r.arrayBuffer()
     },

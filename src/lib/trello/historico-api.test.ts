@@ -26,6 +26,29 @@ describe('leitura do histórico na API do Trello', () => {
     expect(f).toHaveBeenCalledTimes(1)
   })
 
+  it('no Trello, a credencial só vai para o download de um anexo', async () => {
+    const f = vi.fn(async () => new Response('x'))
+    vi.stubGlobal('fetch', f)
+    const fonte = fonteDoTrello('b1', 'k', 't')
+    for (const url of [
+      'https://api.trello.com/1/members/me/tokens',
+      'https://trello.com/1/cards/c/attachments/a',
+      'https://trello.com/1/cards/c/attachments/a/download/../../../../../members/me',
+    ]) await expect(fonte.baixar(url)).rejects.toThrow()
+    expect(f).not.toHaveBeenCalled()
+  })
+
+  it('anexo recente sem a marca de upload só é copiado se o endereço for o download dele mesmo', async () => {
+    const anexo = (id: string, url: string) => ({ date: '2026-12-01T00:00:00Z', data: { card: { id: 'c1' }, attachment: { id, name: 'n', url } } })
+    vi.stubGlobal('fetch', vi.fn(async () => json([
+      anexo('x1', 'https://trello.com/1/cards/c1/attachments/x1/download/n.pdf'),
+      anexo('x2', 'https://trello.com/1/cards/outro/attachments/x9/download/n.pdf'),
+      anexo('x3', 'https://api.trello.com/1/members/me'),
+    ])))
+    const lista = await fonteDoTrello('b1', 'k', 't').anexos('2026-11-28T00:00:00Z')
+    expect(lista.map(a => a.enviado)).toEqual([true, false, false])
+  })
+
   it('o erro nunca carrega a credencial', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('nope', { status: 401 })))
     await expect(fonteDoTrello('b1', 'chave-secreta', 'token-secreto').comentarios()).rejects.toThrow(/^Trello 401$/)
