@@ -106,3 +106,15 @@ export const MEU_QUADRO_USER_IDS: readonly string[] = [
 export function temMeuQuadro(userId?: string | null): boolean {
   return !!userId && MEU_QUADRO_USER_IDS.includes(userId)
 }
+
+/**
+ * Quem pode usar o botão "Atualizar do Trello", que sobrescreve com o Trello o que foi mudado só no PEDV
+ * (prazo, status, responsável). Só a Valéria, a pedido dela em 07/12/2026, depois de um dia de trabalho apagado.
+ */
+export const ATUALIZAR_TRELLO_USER_IDS: readonly string[] = [
+  'a7eccddf-443a-408d-be21-23a285093fca', // Valéria do Val
+]
+
+export function podeAtualizarDoTrello(userId?: string | null): boolean {
+  return !!userId && ATUALIZAR_TRELLO_USER_IDS.includes(userId)
+}
