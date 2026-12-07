@@ -1,6 +1,6 @@
 export type KanbanStatus    = 'a_fazer' | 'fazendo' | 'com_pendencia' | 'concluido'
 export type KanbanPrioridade = 'baixa' | 'media' | 'alta' | 'urgente'
-export type KanbanOrigem    = 'manual' | 'publicacao' | 'agenda' | 'processo' | 'trello'
+export type KanbanOrigem    = 'manual' | 'publicacao' | 'agenda' | 'processo' | 'trello' | 'automacao'
 export type KanbanTipo      = 'tarefa' | 'prazo' | 'audiencia' | 'reuniao' | 'outro'
 
 // SLA
