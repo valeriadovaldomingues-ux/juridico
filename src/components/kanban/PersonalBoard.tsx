@@ -1,5 +1,6 @@
 'use client'
 
+import { useState, useSyncExternalStore } from 'react'
 import {
   DndContext, DragEndEvent, DragOverlay, DragStartEvent,
   PointerSensor, useSensor, useSensors, closestCorners,
@@ -9,6 +10,8 @@ import { useDroppable } from '@dnd-kit/core'
 import { Plus, Archive } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import KanbanCard from './KanbanCard'
+import SeletorOrdenacao from './SeletorOrdenacao'
+import { AVISO_COLUNA_ORDENADA, gravarPreferencia, lerPreferencia, ordenarCartoes, type Ordenacao } from '@/lib/kanban/ordenacao'
 import type { KanbanTask, KanbanStatus, KanbanProfile } from '@/types/kanban'
 import { compararTarefas, getPersonalColumns, salvarOrdens } from '@/lib/kanban.service'
 import { aplicarOrdens, calcularOrdens } from '@/lib/kanban/mover'
@@ -22,6 +25,9 @@ const COL_PALETTE: Record<KanbanStatus, {
   com_pendencia: { header: 'text-orange-700',  dot: 'bg-orange-500',  ring: 'ring-orange-200',  dropBg: 'bg-orange-50/60',  emptyBorder: 'border-orange-200' },
   concluido:     { header: 'text-emerald-700', dot: 'bg-emerald-500', ring: 'ring-emerald-200', dropBg: 'bg-emerald-50/60', emptyBorder: 'border-emerald-200'},
 }
+
+// O navegador não avisa a própria aba quando o localStorage muda; a leitura inicial basta.
+const semAssinatura = () => () => {}
 
 // ─── Coluna droppable ─────────────────────────────────────────────────────────
 function PersonalColumn({
@@ -134,7 +140,13 @@ export default function PersonalBoard({
 }: Props) {
   const sensors   = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
   const userColor = currentUser.cor_kanban ?? '#145A5B'
-  const columns   = getPersonalColumns(tasks, currentUser.id)
+  // "Ordenar por" vale para as quatro colunas; é preferência de quem usa este navegador.
+  const salva = useSyncExternalStore<Ordenacao>(semAssinatura, () => lerPreferencia('personal').padrao, () => 'manual')
+  const [escolha, setEscolha] = useState<Ordenacao | null>(null)
+  const ordenacao = escolha ?? salva
+  const [avisoOrdem, setAvisoOrdem] = useState('')
+  const mudarOrdenacao = (v: Ordenacao) => { setEscolha(v); setAvisoOrdem(''); gravarPreferencia('personal', { padrao: v, colunas: {} }) }
+  const columns   = getPersonalColumns(tasks, currentUser.id).map(c => ({ ...c, tasks: ordenarCartoes(c.tasks, ordenacao) }))
 
   function handleDragStart({ active }: DragStartEvent) {
     const task = tasks.find(t => t.id === active.id)
@@ -165,8 +177,10 @@ export default function PersonalBoard({
     // Ordem manual: a lista de referência são TODOS os cartões da pessoa, na ordem em que ela os deixou;
     // as 4 colunas mostram cada uma a sua parte dessa mesma ordem. Soltar numa área vazia = fim da lista.
     const meus   = tasks.filter(t => t.responsavel_id === currentUser.id).sort(compararTarefas).map(t => ({ id: t.id, ordem: t.ordem }))
-    const ordens = calcularOrdens({ cartaoId: draggedTask.id, coluna: meus, sobreId: targetTask?.id ?? null })
     const mudouStatus = destStatus !== draggedTask.status
+    // Ordenado automaticamente: arrastar troca de coluna, mas não grava posição (a ordem manual fica preservada).
+    if (ordenacao !== 'manual' && !mudouStatus) { setAvisoOrdem(AVISO_COLUNA_ORDENADA); return }
+    const ordens = ordenacao === 'manual' ? calcularOrdens({ cartaoId: draggedTask.id, coluna: meus, sobreId: targetTask?.id ?? null }) : []
     if (!mudouStatus && ordens.length === 0) return
 
     const atualizadas = aplicarOrdens(
@@ -213,6 +227,12 @@ export default function PersonalBoard({
           </p>
         </div>
       </div>
+
+      <div className="flex items-center gap-1.5 mb-3 text-[12px] text-[var(--color-ink-2)]">
+        Ordenar por
+        <SeletorOrdenacao valor={ordenacao} onChange={mudarOrdenacao} titulo="Ordenar os cartões" className="px-2 py-1 rounded-lg border border-[var(--color-border)] bg-white" />
+      </div>
+      {avisoOrdem && <div role="status" className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-800">{avisoOrdem}</div>}
 
       {/* 4 colunas horizontais */}
       <div className="flex gap-4 overflow-x-auto pb-4">

@@ -6,6 +6,8 @@ import { Archive, ChevronsLeft, Plus } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { KanbanTask, KanbanStatus } from '@/types/kanban'
 import KanbanCard from './KanbanCard'
+import SeletorOrdenacao from './SeletorOrdenacao'
+import { ordenarCartoes, type Ordenacao } from '@/lib/kanban/ordenacao'
 
 interface Props {
   /** Dono da coluna: id da pessoa, `__list__<id>` (lista do Trello) ou `__unassigned__`. */
@@ -22,6 +24,8 @@ interface Props {
   /** Coluna recolhida: vira uma faixa estreita com o nome na vertical. */
   recolhida?:     boolean
   onToggleRecolher?: () => void
+  ordenacao:      Ordenacao
+  onOrdenar:      (ordenacao: Ordenacao) => void
 }
 
 /**
@@ -29,11 +33,11 @@ interface Props {
  * empilhados. O status de cada card aparece e se troca no próprio card; concluídos
  * ficam no fim da coluna e podem ser arquivados.
  */
-export default function QuadroColuna({ id, nome, cor, tasks, colorMap, onEdit, onDelete, onArchive, onStatusChange, onAdd, recolhida = false, onToggleRecolher }: Props) {
+export default function QuadroColuna({ id, nome, cor, tasks, colorMap, onEdit, onDelete, onArchive, onStatusChange, onAdd, recolhida = false, onToggleRecolher, ordenacao, onOrdenar }: Props) {
   const { setNodeRef, isOver } = useDroppable({ id: `${id}::todos` })
 
-  // Ordem manual: do jeito que a pessoa deixou (já vem ordenada de kanban.service).
-  const ordenadas = tasks
+  // "Ordenar por" escolhido por quem está olhando; "Minha ordem" é o arranjo manual (arrastar).
+  const ordenadas = ordenarCartoes(tasks, ordenacao)
   const concluidas = tasks.filter(t => t.status === 'concluido')
 
   // Recolhida: só o nome na vertical (e a contagem). Continua aceitando cartões soltos nela;
@@ -80,7 +84,7 @@ export default function QuadroColuna({ id, nome, cor, tasks, colorMap, onEdit, o
         <div className="flex-1 min-w-0">
           <p className="text-[13px] font-bold text-[var(--color-ink)] truncate">{nome}</p>
           <p className="text-[11px] text-[var(--color-ink-3)]">
-            {tasks.length} cartão{tasks.length !== 1 ? 'ões' : ''}
+            {tasks.length} {tasks.length === 1 ? 'cartão' : 'cartões'}
           </p>
         </div>
         {onToggleRecolher && (
@@ -107,6 +111,8 @@ export default function QuadroColuna({ id, nome, cor, tasks, colorMap, onEdit, o
           </button>
         )}
       </div>
+
+      <SeletorOrdenacao valor={ordenacao} onChange={onOrdenar} titulo={`Ordenar a coluna de ${nome}`} className="px-3 pb-2 shrink-0" />
 
       <div
         ref={setNodeRef}

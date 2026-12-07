@@ -28,6 +28,8 @@ import { entraNoQuadroEscritorio } from '@/lib/kanban/quadro'
 import PersonalBoard from './PersonalBoard'
 import QuadroColuna from './QuadroColuna'
 import KanbanCard from './KanbanCard'
+import SeletorOrdenacao from './SeletorOrdenacao'
+import { AVISO_COLUNA_ORDENADA, PREFERENCIA_VAZIA, gravarPreferencia, lerPreferencia, ordenacaoDaColuna, type Ordenacao, type PreferenciaOrdenacao } from '@/lib/kanban/ordenacao'
 import PesquisaProcessos from './PesquisaProcessos'
 import TaskModal from './TaskModal'
 import type { KanbanTask, KanbanStatus, KanbanProfile } from '@/types/kanban'
@@ -108,6 +110,17 @@ export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
   const alternarRecolhida = useCallback((id: string) => {
     salvarRecolhidas(recolhidas.includes(id) ? recolhidas.filter(x => x !== id) : [...recolhidas, id])
   }, [recolhidas, salvarRecolhidas])
+
+  // "Ordenar por" (como no Trello): escolha de quem está olhando, guardada no navegador.
+  const [ordenacao, setOrdenacao] = useState<PreferenciaOrdenacao>(PREFERENCIA_VAZIA)
+  const [avisoOrdem, setAvisoOrdem] = useState('')
+  useEffect(() => { setOrdenacao(lerPreferencia('office')) }, [])
+  const salvarOrdenacao = useCallback((p: PreferenciaOrdenacao) => {
+    setOrdenacao(p); setAvisoOrdem(''); gravarPreferencia('office', p)
+  }, [])
+  const ordenarColuna = useCallback((id: string, v: Ordenacao) => {
+    salvarOrdenacao({ ...ordenacao, colunas: { ...ordenacao.colunas, [id]: v } })
+  }, [ordenacao, salvarOrdenacao])
 
   const alternarOcultarVazios = useCallback(() => {
     setOcultarVazios(prev => {
@@ -374,6 +387,16 @@ export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
       // Para outra pessoa (reatribuir) só se o destino é de fato uma pessoa; listas do Trello e "sem responsável" só reordenam.
       if (colunaDestino !== colunaAtual && !mudouDono) return
 
+      // Coluna ordenada automaticamente: a posição não se escolhe arrastando (e a ordem manual não é sobrescrita).
+      if (ordenacaoDaColuna(ordenacao, colunaDestino) !== 'manual') {
+        if (!mudouDono) { setAvisoOrdem(AVISO_COLUNA_ORDENADA); return }
+        const antes = tasks
+        setTasks(prev => prev.map(t => (t.id === task.id ? { ...t, responsavel_id: destino.responsavelId } : t)))
+        fetch(`/api/kanban-tasks/${task.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ responsavel_id: destino.responsavelId }) })
+          .then(r => { if (!r.ok) setTasks(antes) }).catch(() => setTasks(antes))
+        return
+      }
+
       const membros = tasks.filter(t => chaveColuna(t) === colunaDestino).sort(compararTarefas).map(t => ({ id: t.id, ordem: t.ordem }))
       const ordens = calcularOrdens({ cartaoId: task.id, coluna: membros, sobreId })
       if (ordens.length === 0 && !mudouDono) return
@@ -531,6 +554,15 @@ export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
             <EyeOff size={13} className="text-[var(--color-ink-3)]" />
             Ocultar quem não tem tarefas
           </label>
+          <div className="flex items-center gap-1.5 text-[12px] text-[var(--color-ink-2)]">
+            Ordenar todas por
+            <SeletorOrdenacao
+              valor={ordenacao.padrao}
+              onChange={v => salvarOrdenacao({ padrao: v, colunas: {} })}
+              titulo="Ordenar todas as colunas"
+              className="px-2 py-1 rounded-lg border border-[var(--color-border)] bg-white"
+            />
+          </div>
           <div className="flex items-center gap-2">
             {(atualizadoEm || avisoSync) && (
               <span className={`text-[11px] ${avisoSync ? 'text-red-600' : 'text-[var(--color-ink-3)]'}`}>
@@ -573,6 +605,13 @@ export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
         </div>
       )}
 
+      {avisoOrdem && (
+        <div role="status" className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-800">
+          {avisoOrdem}
+          <button type="button" onClick={() => setAvisoOrdem('')} className="font-semibold">Fechar</button>
+        </div>
+      )}
+
       <DndContext
         sensors={sensors}
         collisionDetection={closestCorners}
@@ -599,6 +638,8 @@ export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
                 onStatusChange={handleStatusChange}
                 recolhida={recolhidas.includes(item.col.profile.id)}
                 onToggleRecolher={() => alternarRecolhida(item.col.profile.id)}
+                ordenacao={ordenacaoDaColuna(ordenacao, item.col.profile.id)}
+                onOrdenar={v => ordenarColuna(item.col.profile.id, v)}
               />
             ) : (
               <QuadroColuna
@@ -614,6 +655,8 @@ export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
                 onStatusChange={handleStatusChange}
                 recolhida={recolhidas.includes(`__list__${item.col.key}`)}
                 onToggleRecolher={() => alternarRecolhida(`__list__${item.col.key}`)}
+                ordenacao={ordenacaoDaColuna(ordenacao, `__list__${item.col.key}`)}
+                onOrdenar={v => ordenarColuna(`__list__${item.col.key}`, v)}
               />
             ))}
 
@@ -630,6 +673,8 @@ export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
                 onStatusChange={handleStatusChange}
                 recolhida={recolhidas.includes('__unassigned__')}
                 onToggleRecolher={() => alternarRecolhida('__unassigned__')}
+                ordenacao={ordenacaoDaColuna(ordenacao, '__unassigned__')}
+                onOrdenar={v => ordenarColuna('__unassigned__', v)}
               />
             )}
           </div>
