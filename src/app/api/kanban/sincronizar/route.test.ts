@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const sync = vi.fn(async () => ({}))
 const estado = { userId: '' }
+vi.mock('@/lib/trello/historico-recente', () => ({ importarRecentes: async () => {} }))
 vi.mock('@/lib/trello/sync', () => ({ syncTrelloBoard: (...a: unknown[]) => sync(...(a as [])), liberarSincronizacoesTravadas: async () => {} }))
 vi.mock('@/lib/auth/api-guard', () => ({ apiGuard: async () => ({ userId: estado.userId, role: 'advogado' }) }))
 vi.mock('@supabase/supabase-js', () => ({

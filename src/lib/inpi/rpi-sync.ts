@@ -15,7 +15,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { descobrirUltimaEdicaoDisponivel, processarEdicaoRpiMarcas } from './rpi-client'
-import { notificarMovimentacaoInpiNoTrello } from './trello-notify'
+import { avisarMovimentacaoInpi } from './aviso'
 
 const MAX_EDICOES_POR_EXECUCAO = 6
 
@@ -97,7 +97,7 @@ export async function sincronizarRpi(supabase: SupabaseClient): Promise<Resultad
                 await supabase.from('inpi_processos').update({ status: 'extinto' }).eq('id', processo.id)
               }
 
-              await notificarMovimentacaoInpiNoTrello(supabase, {
+              await avisarMovimentacaoInpi(supabase, {
                 processo: { numero_processo: numeroProcesso, titulo: processo.titulo, cliente: processo.cliente },
                 movimentacao: { descricao: d.descricao, rpi_data: edicao.rpiData, codigo_despacho: d.codigo, origem: 'rpi_auto' },
               })

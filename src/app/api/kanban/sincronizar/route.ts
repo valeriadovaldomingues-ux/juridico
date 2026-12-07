@@ -3,6 +3,7 @@ import { createClient as createServiceClient } from '@supabase/supabase-js'
 import { apiGuard } from '@/lib/auth/api-guard'
 import { podeAtualizarDoTrello } from '@/lib/auth/acesso-por-usuario'
 import { liberarSincronizacoesTravadas, syncTrelloBoard } from '@/lib/trello/sync'
+import { importarRecentes } from '@/lib/trello/historico-recente'
 import type { UserRole } from '@/types'
 
 const ALLOWED: UserRole[] = ['estagiario', 'comercial', 'administrativo', 'advogado', 'gerente', 'socio']
@@ -72,6 +73,7 @@ export async function POST(request: Request) {
 
   try {
     await syncTrelloBoard(integration.id, auth.userId, supabase, { forcar })
+    await importarRecentes(supabase, integration.id)
     return NextResponse.json({ status: 'sincronizado' })
   } catch (err) {
     console.error('[kanban/sincronizar]', err)

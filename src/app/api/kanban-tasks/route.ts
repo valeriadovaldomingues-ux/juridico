@@ -32,9 +32,12 @@ export async function GET(request: NextRequest) {
     .select(`
       *,
       responsavel:profiles!responsavel_id(id, nome, cor_kanban),
-      processo:processos!processo_id(id, titulo, numero_processo)
+      processo:processos!processo_id(id, titulo, numero_processo),
+      kanban_comentarios(count),
+      kanban_anexos(count)
     `)
     .eq('arquivado', arquivadas)
+    .eq('kanban_anexos.pronto', true)
     .order('ordem', { ascending: true })
     .order('created_at', { ascending: true })
     .limit(LIMITE_PADRAO)

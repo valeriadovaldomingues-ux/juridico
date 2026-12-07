@@ -4,7 +4,7 @@ import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import {
   Calendar, AlertTriangle, ExternalLink, Newspaper,
-  GripVertical, Trash2, Pencil, Clock, Archive, AlignLeft,
+  GripVertical, Trash2, Pencil, Clock, Archive, AlignLeft, MessageSquare, Paperclip,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { KanbanTask, KanbanStatus } from '@/types/kanban'
@@ -46,6 +46,8 @@ export default function KanbanCard({ task, userColor, showResponsavel, onEdit, o
   const numeroProcesso = task.numero_processo || task.processo?.numero_processo
   const mostrarNumero  = !!numeroProcesso && !task.titulo.includes(numeroProcesso)
   const descricao      = task.descricao?.trim()
+  const nComentarios   = task.kanban_comentarios?.[0]?.count ?? 0
+  const nAnexos        = task.kanban_anexos?.[0]?.count ?? 0
 
   return (
     <div
@@ -153,7 +155,7 @@ export default function KanbanCard({ task, userColor, showResponsavel, onEdit, o
         )}
 
         {/* Prazo e sinais do cartão (como os selos do Trello) */}
-        {(task.data || descricao) && (
+        {(task.data || descricao || nComentarios > 0 || nAnexos > 0) && (
           <div className="flex items-center gap-2 flex-wrap">
             {task.data && (
               <span className={cn(
@@ -170,6 +172,16 @@ export default function KanbanCard({ task, userColor, showResponsavel, onEdit, o
             {descricao && (
               <span title={descricao.slice(0, 800)} aria-label="Cartão com descrição" className="inline-flex items-center text-[var(--color-ink-3)]">
                 <AlignLeft size={13} />
+              </span>
+            )}
+            {nComentarios > 0 && (
+              <span title={`${nComentarios} comentário(s)`} className="inline-flex items-center gap-1 text-[11px] text-[var(--color-ink-3)]">
+                <MessageSquare size={13} /> {nComentarios}
+              </span>
+            )}
+            {nAnexos > 0 && (
+              <span title={`${nAnexos} anexo(s)`} className="inline-flex items-center gap-1 text-[11px] text-[var(--color-ink-3)]">
+                <Paperclip size={13} /> {nAnexos}
               </span>
             )}
           </div>

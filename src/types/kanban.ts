@@ -42,6 +42,8 @@ export interface KanbanTask {
   // Joins
   responsavel?: { id: string; nome: string; cor_kanban?: string | null } | null
   processo?: { id: string; titulo: string; numero_processo?: string | null } | null
+  kanban_comentarios?: { count: number }[]
+  kanban_anexos?: { count: number }[]
 }
 
 export interface KanbanProfile {

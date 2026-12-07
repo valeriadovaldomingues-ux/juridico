@@ -14,6 +14,7 @@
 
 import { createClient as createServiceClient } from '@supabase/supabase-js'
 import { liberarSincronizacoesTravadas, syncTrelloBoard } from '@/lib/trello/sync'
+import { importarRecentes } from '@/lib/trello/historico-recente'
 import { notificarRoles } from '@/lib/notificacoes'
 
 export const maxDuration = 300
@@ -59,6 +60,7 @@ export async function GET(request: Request) {
 
   try {
     const resultado = await syncTrelloBoard(integration.id, null, supabase)
+    await importarRecentes(supabase, integration.id)
     return Response.json(resultado)
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Erro na sincronização'
