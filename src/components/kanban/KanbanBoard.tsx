@@ -350,9 +350,16 @@ export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
     } else if (modalTask) {
       // Edição
       const updated = await updateTask(modalTask.id, data)
-      setTasks(prev => prev.map(t => t.id === modalTask.id ? (updated as KanbanTask) : t))
+      // mantém o que a resposta não traz (contagem de comentários e anexos)
+      setTasks(prev => prev.map(t => t.id === modalTask.id ? { ...t, ...(updated as KanbanTask) } : t))
     }
   }, [modalTask, currentUser])
+
+  const handleContagem = useCallback((id: string, comentarios: number, anexos: number) => {
+    setTasks(prev => prev.map(t => t.id === id
+      ? { ...t, kanban_comentarios: [{ count: comentarios }], kanban_anexos: [{ count: anexos }] }
+      : t))
+  }, [])
 
   // DnD — quadro pessoal (PersonalBoard gerencia internamente, aqui só sync state)
   const handlePersonalDragStart = useCallback((task: KanbanTask) => {
@@ -551,6 +558,7 @@ export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
             defaultStatus={modalDefaultStatus}
             onClose={() => setModalTask(undefined)}
             onSave={handleSave}
+            onContagem={handleContagem}
           />
         )}
       </>
@@ -739,6 +747,7 @@ export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
           defaultStatus={modalDefaultStatus}
           onClose={() => setModalTask(undefined)}
           onSave={handleSave}
+          onContagem={handleContagem}
         />
       )}
     </>

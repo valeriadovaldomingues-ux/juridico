@@ -228,6 +228,41 @@ export default function TrelloIntegracaoPage({
     }
   }
 
+  // ── Histórico: comentários, anexos e checklists ──
+  const [importando, setImportando] = useState(false)
+  const [andamento, setAndamento] = useState('')
+
+  async function handleHistorico() {
+    setImportando(true)
+    const pedir = async (passo: 'registrar' | 'arquivos') => {
+      const res = await fetch('/api/trello/historico', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ passo }) })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error ?? `Erro ${res.status}`)
+      return data
+    }
+    try {
+      setAndamento('Lendo comentários, anexos e checklists no Trello…')
+      const r = await pedir('registrar')
+      const base = `${r.comentarios} comentários, ${r.checklists} checklists e ${r.anexos} anexos trazidos.`
+      let copiados = 0
+      let falhas = 0
+      for (let i = 0; i < 300; i++) {
+        const a = await pedir('arquivos')
+        copiados += a.copiados
+        falhas += a.falhas
+        setAndamento(`${base} Copiando arquivos: ${copiados} copiados, faltam ${a.restantes}…`)
+        if (a.restantes === 0 || a.copiados + a.falhas === 0) {
+          setAndamento(`${base} ${copiados} arquivos copiados${falhas ? `; ${falhas} continuam só como link do Trello` : ''}${a.restantes ? `; faltam ${a.restantes}, clique de novo` : ''}.`)
+          break
+        }
+      }
+    } catch (e) {
+      setAndamento(e instanceof Error ? e.message : 'Erro de conexão')
+    } finally {
+      setImportando(false)
+    }
+  }
+
   const lastLog = logs[0]
 
   return (
@@ -523,6 +558,21 @@ export default function TrelloIntegracaoPage({
             </div>
 
             {syncErr && <p className="text-[12px] text-red-600 bg-red-50 px-3 py-2 rounded-lg">{syncErr}</p>}
+
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#e5e7eb] px-4 py-3">
+              <div className="min-w-0 flex-1">
+                <p className="text-[13px] font-semibold text-[#0f1923]">Comentários, anexos e checklists</p>
+                <p className="text-[12px] text-[#7a8899]">{andamento || 'Copia para os cartões do Kanban o que hoje só existe no Trello. Pode rodar mais de uma vez.'}</p>
+              </div>
+              <button
+                onClick={handleHistorico}
+                disabled={importando}
+                className="flex items-center gap-2 px-4 py-2.5 border border-[#1D5F60] text-[#1D5F60] text-[13px] font-semibold rounded-xl hover:bg-[#f0f7f7] disabled:opacity-40"
+              >
+                {importando && <Loader2 size={13} className="animate-spin" />}
+                {importando ? 'Importando…' : 'Trazer do Trello'}
+              </button>
+            </div>
 
             {/* Tabela de logs */}
             {logs.length > 0 && (

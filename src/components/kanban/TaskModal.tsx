@@ -1,13 +1,16 @@
 'use client'
 
-import { useState, useEffect } from 'react'
-import { X, Loader2 } from 'lucide-react'
+import { useState, useEffect, useRef, useCallback } from 'react'
+import { X, Loader2, AlignLeft } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import SearchableCombobox from '@/components/ui/SearchableCombobox'
 import { fetchProcessoOptions, fetchUsuarioOptions } from '@/lib/search/remote'
 import type { KanbanTask, KanbanStatus, KanbanPrioridade } from '@/types/kanban'
 import type { KanbanProfile } from '@/types/kanban'
-import KanbanHistorico from './KanbanHistorico'
+import AnexosDoCartao from './AnexosDoCartao'
+import ConversaDoCartao from './ConversaDoCartao'
+import TextoRico from './TextoRico'
+import { useConversa } from './useConversa'
 
 const AREAS = [
   'Civil', 'Trabalhista', 'Criminal', 'Tributário',
@@ -26,17 +29,24 @@ interface Props {
   publicacaoTexto?: string          // sugestão de título
   onClose: () => void
   onSave:  (data: Partial<KanbanTask>) => Promise<void>
+  /** avisa o quadro quantos comentários e anexos o cartão tem */
+  onContagem?: (taskId: string, comentarios: number, anexos: number) => void
 }
 
 const inputCls = 'w-full px-3 py-2.5 text-[13px] bg-[#f9fafb] border border-[#e5e7eb] rounded-xl outline-none focus:bg-white focus:border-[#145A5B] text-[#374151] placeholder:text-[#c5cdd8] transition-all'
 
 export default function TaskModal({
   task, profiles, processos, defaultResponsavelId, defaultStatus,
-  publicacaoId, publicacaoTexto, onClose, onSave,
+  publicacaoId, publicacaoTexto, onClose, onSave, onContagem,
 }: Props) {
   const isEdit = !!task
 
-  const [aba, setAba] = useState<'detalhes' | 'historico'>('detalhes')
+  const taskId = task?.id ?? null
+  const contar = useCallback((c: number, a: number) => { if (taskId) onContagem?.(taskId, c, a) }, [taskId, onContagem])
+  const conversa = useConversa(taskId, contar)
+  // Como no Trello: a descrição aparece formatada; o botão "Editar" abre o texto.
+  const [editandoDescricao, setEditandoDescricao] = useState(!task?.descricao)
+  const tituloRef = useRef<HTMLTextAreaElement>(null)
 
   const [titulo,        setTitulo]        = useState(task?.titulo ?? publicacaoTexto ?? '')
   const [descricao,     setDescricao]     = useState(task?.descricao ?? '')
@@ -50,6 +60,14 @@ export default function TaskModal({
   const [prazo,         setPrazo]         = useState(task?.data ?? '')
   const [saving,        setSaving]        = useState(false)
   const [erro,          setErro]          = useState('')
+
+  // O título cresce até caber inteiro (os das publicações são longos).
+  useEffect(() => {
+    const t = tituloRef.current
+    if (!t) return
+    t.style.height = 'auto'
+    t.style.height = `${t.scrollHeight}px`
+  }, [titulo])
 
   // Auto-preenche número do processo ao selecionar processo
   const processoSel = processos.find(p => p.id === processoId)
@@ -99,81 +117,40 @@ export default function TaskModal({
     { v: 'urgente', l: 'Urgente' },
   ]
 
+  const lista = task?.trello_list_nome ?? task?.responsavel?.nome ?? null
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4" onClick={onClose}>
       <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" />
       <div
-        className="relative bg-white rounded-2xl shadow-2xl w-full max-w-xl max-h-[90vh] overflow-y-auto"
+        role="dialog"
+        aria-modal="true"
+        aria-label={isEdit ? 'Cartão' : 'Nova tarefa'}
+        className={cn('relative flex w-full flex-col overflow-hidden rounded-2xl bg-white shadow-2xl max-h-[94vh]', isEdit ? 'max-w-5xl lg:h-[90vh]' : 'max-w-xl')}
         onClick={e => e.stopPropagation()}
       >
-        {/* Header */}
-        <div className="sticky top-0 bg-white px-6 pt-6 border-b border-[#f3f4f6] z-10">
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="text-[15px] font-bold text-[#0f1923]">
-              {isEdit ? 'Editar tarefa' : 'Nova tarefa'}
-            </h2>
-            <button onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-xl hover:bg-[#f3f4f6] text-[#9ca3af]">
-              <X size={15} />
-            </button>
-          </div>
-
-          {/* Abas — só no modo edição */}
-          {isEdit && (
-            <div className="flex gap-1">
-              {(['detalhes', 'historico'] as const).map(a => (
-                <button
-                  key={a}
-                  onClick={() => setAba(a)}
-                  className={cn(
-                    'px-3 py-1.5 text-[12px] font-semibold rounded-t-lg transition-colors',
-                    aba === a
-                      ? 'text-[#0F3D3E] border-b-2 border-[#0F3D3E]'
-                      : 'text-[#9ca3af] hover:text-[#374151]',
-                  )}
-                >
-                  {a === 'detalhes' ? 'Detalhes' : 'Histórico'}
-                </button>
-              ))}
-            </div>
-          )}
+        <div className="flex items-center justify-between gap-3 border-b border-[#eef0f3] px-5 py-3">
+          <span className="truncate rounded-lg bg-[#eef0f3] px-2.5 py-1 text-[12px] font-semibold uppercase tracking-wide text-[#44546f]">
+            {isEdit ? lista ?? 'Cartão' : 'Nova tarefa'}
+          </span>
+          <button onClick={onClose} aria-label="Fechar" className="w-8 h-8 shrink-0 flex items-center justify-center rounded-xl hover:bg-[#f3f4f6] text-[#9ca3af]">
+            <X size={16} />
+          </button>
         </div>
 
-        <div className="px-6 py-5 space-y-4">
-
-          {/* Aba Histórico */}
-          {isEdit && aba === 'historico' && task && (
-            <KanbanHistorico taskId={task.id} />
-          )}
-
-          {/* Conteúdo da aba Detalhes */}
-          {(!isEdit || aba === 'detalhes') && <>
-
-          {/* Título */}
-          <div>
-            <label className="block text-[11px] font-semibold text-[#7a8899] uppercase tracking-wide mb-1.5">Título *</label>
-            <input
-              value={titulo}
-              onChange={e => { setTitulo(e.target.value); setErro('') }}
-              placeholder="Ex: Elaborar contestação — Proc. 123"
-              className={inputCls}
-            />
-          </div>
-
-          {/* Status + Prioridade */}
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[11px] font-semibold text-[#7a8899] uppercase tracking-wide mb-1.5">Status</label>
-              <select className={inputCls} value={status} onChange={e => setStatus(e.target.value as KanbanStatus)}>
-                {STATUS_OPT.map(o => <option key={o.v} value={o.v}>{o.l}</option>)}
-              </select>
-            </div>
-            <div>
-              <label className="block text-[11px] font-semibold text-[#7a8899] uppercase tracking-wide mb-1.5">Prioridade</label>
-              <select className={inputCls} value={prioridade} onChange={e => setPrioridade(e.target.value as KanbanPrioridade)}>
-                {PRI_OPT.map(o => <option key={o.v} value={o.v}>{o.l}</option>)}
-              </select>
-            </div>
-          </div>
+        <div className={cn('min-h-0 flex-1 overflow-y-auto', isEdit && 'lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:overflow-hidden')}>
+          {/* Esquerda: o cartão */}
+          <div className="flex flex-col lg:min-h-0">
+          <div className="px-5 py-4 space-y-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+          <textarea
+            ref={tituloRef}
+            value={titulo}
+            rows={1}
+            onChange={e => { setTitulo(e.target.value.replace(/\n/g, ' ')); setErro('') }}
+            placeholder="Título da tarefa"
+            aria-label="Título"
+            className="w-full resize-none overflow-hidden rounded-lg border border-transparent bg-transparent px-1 text-[19px] font-bold leading-snug text-[#172b4d] outline-none hover:border-[#e5e7eb] focus:border-[#145A5B] placeholder:text-[#c5cdd8]"
+          />
 
           {/* Responsável + Prazo */}
           <div className="grid grid-cols-2 gap-3">
@@ -201,6 +178,71 @@ export default function TaskModal({
               <input type="date" value={prazo} onChange={e => setPrazo(e.target.value)} className={inputCls} />
             </div>
           </div>
+
+          {/* Status + Prioridade */}
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[11px] font-semibold text-[#7a8899] uppercase tracking-wide mb-1.5">Status</label>
+              <select className={inputCls} value={status} onChange={e => setStatus(e.target.value as KanbanStatus)}>
+                {STATUS_OPT.map(o => <option key={o.v} value={o.v}>{o.l}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-[#7a8899] uppercase tracking-wide mb-1.5">Prioridade</label>
+              <select className={inputCls} value={prioridade} onChange={e => setPrioridade(e.target.value as KanbanPrioridade)}>
+                {PRI_OPT.map(o => <option key={o.v} value={o.v}>{o.l}</option>)}
+              </select>
+            </div>
+          </div>
+
+          {/* Motivo de pendência (apenas se status = com_pendencia) */}
+          {status === 'com_pendencia' && (
+            <div>
+              <label className="block text-[11px] font-semibold text-orange-600 uppercase tracking-wide mb-1.5">Motivo da pendência</label>
+              <input
+                value={pendencia}
+                onChange={e => setPendencia(e.target.value)}
+                placeholder="Ex: Aguardando documentos do cliente"
+                className={cn(inputCls, 'focus:border-orange-400')}
+              />
+            </div>
+          )}
+
+          {/* Descrição */}
+          <div>
+            <div className="flex items-center justify-between mb-2">
+              <h3 className="flex items-center gap-2 text-[13px] font-bold text-[#172b4d]"><AlignLeft size={15} /> Descrição</h3>
+              {!editandoDescricao && (
+                <button type="button" onClick={() => setEditandoDescricao(true)} className="text-[12px] font-medium text-[#44546f] border border-[#d5d9e0] rounded-lg px-2.5 py-1.5 hover:bg-[#f9fafb]">
+                  Editar
+                </button>
+              )}
+            </div>
+            {editandoDescricao ? (
+              <textarea
+                value={descricao}
+                onChange={e => setDescricao(e.target.value)}
+                rows={isEdit ? 12 : 4}
+                placeholder="Detalhes adicionais…"
+                aria-label="Descrição"
+                className={cn(inputCls, 'resize-y leading-relaxed')}
+              />
+            ) : (
+              <TextoRico texto={descricao} className="text-[13px] leading-relaxed text-[#172b4d]" />
+            )}
+          </div>
+
+          {isEdit && task && (
+            <AnexosDoCartao
+              taskId={task.id}
+              anexos={conversa.anexos}
+              eu={conversa.eu}
+              enviando={conversa.enviando}
+              aviso={conversa.avisoAnexo}
+              onEnviar={conversa.enviarArquivos}
+              onApagar={conversa.apagarAnexo}
+            />
+          )}
 
           {/* Processo */}
           <div>
@@ -238,31 +280,6 @@ export default function TaskModal({
             </div>
           </div>
 
-          {/* Motivo de pendência (apenas se status = com_pendencia) */}
-          {status === 'com_pendencia' && (
-            <div>
-              <label className="block text-[11px] font-semibold text-orange-600 uppercase tracking-wide mb-1.5">Motivo da pendência</label>
-              <input
-                value={pendencia}
-                onChange={e => setPendencia(e.target.value)}
-                placeholder="Ex: Aguardando documentos do cliente"
-                className={cn(inputCls, 'focus:border-orange-400')}
-              />
-            </div>
-          )}
-
-          {/* Descrição */}
-          <div>
-            <label className="block text-[11px] font-semibold text-[#7a8899] uppercase tracking-wide mb-1.5">Observações</label>
-            <textarea
-              value={descricao}
-              onChange={e => setDescricao(e.target.value)}
-              rows={3}
-              placeholder="Detalhes adicionais…"
-              className={cn(inputCls, 'resize-none')}
-            />
-          </div>
-
           {publicacaoId && (
             <div className="flex items-center gap-2 bg-violet-50 rounded-xl px-3 py-2.5 border border-violet-100">
               <span className="text-[11px] text-violet-700 font-medium">
@@ -273,8 +290,10 @@ export default function TaskModal({
 
           {erro && <p className="text-[12px] text-red-600 bg-red-50 px-3 py-2 rounded-lg">{erro}</p>}
 
-          {/* Ações */}
-          <div className="flex gap-2 pt-1">
+          </div>
+
+          {/* Ações: sempre à vista no pé da coluna */}
+          <div className="sticky bottom-0 flex shrink-0 gap-2 border-t border-[#eef0f3] bg-white px-5 py-3">
             <button onClick={onClose} className="flex-1 py-2.5 rounded-xl border border-[#D0DCDC] text-[13px] text-[#7a8899] hover:bg-[#f9fafb]">
               Cancelar
             </button>
@@ -287,7 +306,22 @@ export default function TaskModal({
               {saving ? 'Salvando…' : isEdit ? 'Salvar alterações' : 'Criar tarefa'}
             </button>
           </div>
-          </>}
+          </div>
+
+          {/* Direita: comentários e atividade */}
+          {isEdit && (
+            <div className="border-t border-[#eef0f3] bg-[#f7f8fa] px-5 py-4 lg:min-h-0 lg:overflow-y-auto lg:border-l lg:border-t-0">
+              <ConversaDoCartao
+                comentarios={conversa.comentarios}
+                atividade={conversa.atividade}
+                eu={conversa.eu}
+                carregando={conversa.carregando}
+                aviso={conversa.avisoComentario}
+                onComentar={conversa.comentar}
+                onApagar={conversa.apagarComentario}
+              />
+            </div>
+          )}
         </div>
       </div>
     </div>

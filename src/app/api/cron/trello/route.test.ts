@@ -6,6 +6,7 @@ const { mockCreateServiceClient, mockSyncTrelloBoard, mockLiberar } = vi.hoisted
   mockLiberar: vi.fn(),
 }))
 
+vi.mock('@/lib/trello/historico-recente', () => ({ importarRecentes: async () => {} }))
 vi.mock('@supabase/supabase-js', () => ({
   createClient: mockCreateServiceClient,
 }))
