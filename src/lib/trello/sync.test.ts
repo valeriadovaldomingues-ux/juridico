@@ -306,4 +306,11 @@ describe('camposDoTrello: regra por campo entre PEDV e Trello', () => {
     const c = camposDoTrello({ ...base, existente }, true, agora, null)
     expect(c).toMatchObject({ status: 'a_fazer', responsavel_id: 'marcelo', titulo: 'Título no Trello', data: '2026-11-19' })
   })
+  it('atualização manual não reabre o que foi concluído no PEDV (só se o cartão mudou no Trello)', () => {
+    const concluido = { ...existente, status: 'concluido' }
+    const c = camposDoTrello({ ...base, existente: concluido }, true, agora, null)
+    expect(c).not.toHaveProperty('status')
+    expect(c).not.toHaveProperty('responsavel_id')
+    expect(camposDoTrello({ ...base, existente: { ...concluido, trello_list_id: 'outra' } }, true, agora, null)).toMatchObject({ status: 'a_fazer' })
+  })
 })

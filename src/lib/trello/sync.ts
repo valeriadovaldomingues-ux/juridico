@@ -81,7 +81,9 @@ export function camposDoTrello(
     trello_list_nome: t.listaNome,
     trello_list_pos: posLista,
   }
-  if (forcar || listaMudou || membroMudou) {
+  // Concluído no PEDV não volta a aberto só porque alguém apertou "Atualizar do Trello": só se o cartão mudou lá.
+  const manterConcluido = ex?.status === 'concluido' && !listaMudou && !membroMudou
+  if ((forcar && !manterConcluido) || listaMudou || membroMudou) {
     campos.status = t.kanbanStatus
     campos.responsavel_id = t.responsavelId
     campos.updated_at = agora

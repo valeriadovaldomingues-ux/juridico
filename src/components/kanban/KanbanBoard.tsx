@@ -3,8 +3,9 @@
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react'
 import {
   DndContext, DragEndEvent, DragOverlay, DragStartEvent,
-  PointerSensor, useSensor, useSensors, closestCorners,
+  PointerSensor, useSensor, useSensors, pointerWithin, type CollisionDetection,
 } from '@dnd-kit/core'
+import { aoSoltar, colunaConcluidos, colunaNaTela, listaDeConcluidos, separarConcluidos } from '@/lib/kanban/concluidos'
 import { EyeOff, RefreshCw, Search, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { podeAtualizarDoTrello } from '@/lib/auth/acesso-por-usuario'
@@ -62,6 +63,14 @@ function lerRecolhidas(): string[] {
 }
 
 interface Processo { id: string; titulo: string; numero_processo?: string | null }
+
+// Quadro do escritório: vale o que está EXATAMENTE sob o ponteiro (o cartão, ou senão a coluna). O critério por
+// "cantos mais próximos" jogava o cartão na coluna vizinha quando a de destino era curta ou estava vazia.
+const sobOPonteiro: CollisionDetection = args => {
+  const alvos = pointerWithin(args)
+  const cartoes = alvos.filter(a => !String(a.id).includes('::'))
+  return cartoes.length ? cartoes : alvos
+}
 
 // Quais cartões cada quadro mostra: ver entraNoQuadroEscritorio.
 function doQuadro(view: 'personal' | 'office', tasks: KanbanTask[]): KanbanTask[] {
@@ -264,9 +273,9 @@ export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
   // Sincroniza as colunas do escritório quando tasks ou profiles mudam
   useEffect(() => {
     if (view === 'office' && profiles.length > 0) {
-      setOfficeCols(getOfficeColumns(tarefasVisiveis, profiles))
+      setOfficeCols(getOfficeColumns(separarConcluidos(tarefasVisiveis, listaDeConcluidos(listasMapeadas)).abertas, profiles))
     }
-  }, [tarefasVisiveis, profiles, view])
+  }, [tarefasVisiveis, profiles, view, listasMapeadas])
 
   // ── Callbacks ───────────────────────────────────────────────────────────────
 
@@ -374,6 +383,25 @@ export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
     const destino = resolverDestinoOffice(String(over.id), tasks, profiles.map(p => p.id))
     if (!destino) return
 
+    // Coluna em que o cartão foi solto (a área da coluna ou um cartão que está nela).
+    const concluidos = listaDeConcluidos(listasMapeadas)
+    const alvo = tasks.find(t => t.id === String(over.id))
+    const colunaSolta = String(over.id).includes('::') ? String(over.id).split('::')[0] : alvo ? colunaNaTela(alvo, concluidos) : null
+    if (!colunaSolta) return
+    const acao = aoSoltar(task, colunaSolta, concluidos, profiles.map(p => p.id))
+    if (acao.tipo === 'nada') return
+    if (acao.tipo === 'aviso') { setAvisoOrdem(acao.texto); return }
+    if (acao.tipo === 'concluir') { setAvisoOrdem(''); handleStatusChange(task, 'concluido'); return }
+    if (acao.tipo === 'reabrir') {
+      setAvisoOrdem('')
+      const antes = tasks
+      const mudanca = { status: acao.status, responsavel_id: acao.responsavelId }
+      setTasks(prev => prev.map(t => (t.id === task.id ? { ...t, ...mudanca, concluido_em: null } : t)))
+      fetch(`/api/kanban-tasks/${task.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(mudanca) })
+        .then(r => { if (!r.ok) setTasks(antes) }).catch(() => setTasks(antes))
+      return
+    }
+
     const mudouStatus = destino.status !== null && destino.status !== task.status
     const mudouDono   = destino.responsavelId !== null && destino.responsavelId !== task.responsavel_id
 
@@ -382,7 +410,7 @@ export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
       const overId  = String(over.id)
       const sobreId = overId.includes('::') ? null : overId
       const cartaoSobre = sobreId ? tasks.find(t => t.id === sobreId) : undefined
-      const colunaDestino = overId.includes('::') ? overId.split('::')[0] : cartaoSobre ? chaveColuna(cartaoSobre) : null
+      const colunaDestino = overId.includes('::') ? overId.split('::')[0] : cartaoSobre ? colunaNaTela(cartaoSobre, concluidos) : null
       if (!colunaDestino) return
       const colunaAtual = chaveColuna(task)
       // Para outra pessoa (reatribuir) só se o destino é de fato uma pessoa; listas do Trello e "sem responsável" só reordenam.
@@ -398,7 +426,7 @@ export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
         return
       }
 
-      const membros = tasks.filter(t => chaveColuna(t) === colunaDestino).sort(compararTarefas).map(t => ({ id: t.id, ordem: t.ordem }))
+      const membros = tasks.filter(t => colunaNaTela(t, concluidos) === colunaDestino).sort(compararTarefas).map(t => ({ id: t.id, ordem: t.ordem }))
       const ordens = calcularOrdens({ cartaoId: task.id, coluna: membros, sobreId })
       if (ordens.length === 0 && !mudouDono) return
 
@@ -531,8 +559,12 @@ export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
 
   // ── Quadro do Escritório (estilo Trello: uma coluna por pessoa, lado a lado) ─
 
-  const unassignedTasks = getUnassignedTasks(tarefasVisiveis)
-  const listCols        = getListColumns(tarefasVisiveis, listasMapeadas)
+  // Concluídos aparecem todos na coluna CONCLUÍDOS; as demais colunas mostram só o que está em aberto.
+  const concluidos = listaDeConcluidos(listasMapeadas)
+  const { abertas, concluidas } = separarConcluidos(tarefasVisiveis, concluidos)
+  const unassignedTasks = getUnassignedTasks(abertas)
+  const listCols        = getListColumns(abertas, listasMapeadas)
+    .map(c => (concluidos && `__list__${c.key}` === colunaConcluidos(concluidos) ? { ...c, tasks: concluidas } : c))
   const esconderVazios  = ocultarVazios || buscando // buscando: só ficam as colunas com resultado
   const colVisiveis     = esconderVazios ? officeCols.filter(col => col.tasks.length > 0) : officeCols
   const listColsVisiveis = esconderVazios ? listCols.filter(col => col.tasks.length > 0) : listCols
@@ -619,7 +651,7 @@ export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
 
       <DndContext
         sensors={sensors}
-        collisionDetection={closestCorners}
+        collisionDetection={sobOPonteiro}
         onDragStart={handleOfficeDragStart}
         onDragEnd={handleOfficeDragEnd}
       >
