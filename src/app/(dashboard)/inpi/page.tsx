@@ -1,6 +1,6 @@
 import { requireRole } from '@/lib/auth/guards'
 import { createClient } from '@/lib/supabase/server'
-import InpiPage from './InpiPage'
+import InpiTabs from './InpiTabs'
 
 export const metadata = { title: 'INPI — PEDV' }
 
@@ -23,7 +23,7 @@ export default async function Page() {
 
   return (
     <div className="internal-page">
-      <InpiPage initialProcessos={processos ?? []} clientes={clientes ?? []} role={profile.role} />
+      <InpiTabs initialProcessos={processos ?? []} clientes={clientes ?? []} role={profile.role} />
     </div>
   )
 }

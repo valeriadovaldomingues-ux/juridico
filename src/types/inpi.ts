@@ -3,7 +3,7 @@
 // separado dos processos judiciais. Ver memória de projeto
 // "juridico-modulo-inpi-pendente".
 
-export type InpiTipo = 'marca' | 'patente'
+export type InpiTipo = 'marca' | 'patente' | 'programa_computador'
 
 export type InpiStatus =
   | 'em_andamento'
@@ -36,6 +36,18 @@ export interface InpiProcesso {
   created_by: string | null
   created_at: string
   updated_at: string
+  // só programas de computador (aba própria; marcas não usam)
+  titulares?: string | null
+  autores?: string | null
+  versao?: string | null
+  linguagens?: string | null
+  hash_algoritmo?: string | null
+  hash_resumo?: string | null
+  data_criacao?: string | null
+  data_publicacao?: string | null
+  data_certificado?: string | null
+  certificado_path?: string | null
+  certificado_nome?: string | null
   // joins
   cliente?: { id: string; nome: string; email: string | null; telefone: string | null; celular: string | null } | null
   movimentacoes?: InpiMovimentacao[]
@@ -94,6 +106,7 @@ export const INPI_STATUS_LABEL: Record<InpiStatus, string> = {
 export const INPI_TIPO_LABEL: Record<InpiTipo, string> = {
   marca:   'Marca',
   patente: 'Patente',
+  programa_computador: 'Programa de computador',
 }
 
 /** Marcas registradas no Brasil têm vigência de 10 anos a partir da
