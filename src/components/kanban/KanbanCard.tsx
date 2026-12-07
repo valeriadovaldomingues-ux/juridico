@@ -4,7 +4,7 @@ import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import {
   Calendar, AlertTriangle, ExternalLink, Newspaper,
-  GripVertical, Trash2, Pencil, Clock, Archive,
+  GripVertical, Trash2, Pencil, Clock, Archive, AlignLeft,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { KanbanTask, KanbanStatus } from '@/types/kanban'
@@ -42,6 +42,10 @@ export default function KanbanCard({ task, userColor, showResponsavel, onEdit, o
   const venceHoje = task.data === today && task.status !== 'concluido'
   const pri       = PRIORIDADE_CFG[task.prioridade]
   const sla       = getTaskSLABadge(task)
+  // Como no Trello: o título aparece inteiro e o número do processo só se repete se não estiver nele.
+  const numeroProcesso = task.numero_processo || task.processo?.numero_processo
+  const mostrarNumero  = !!numeroProcesso && !task.titulo.includes(numeroProcesso)
+  const descricao      = task.descricao?.trim()
 
   return (
     <div
@@ -121,23 +125,21 @@ export default function KanbanCard({ task, userColor, showResponsavel, onEdit, o
         </div>
 
         {/* Título */}
-        <p className="text-[13px] font-semibold text-[var(--color-ink)] leading-snug line-clamp-2">
+        <p className="text-[13px] font-medium text-[var(--color-ink)] leading-snug break-words">
           {task.titulo}
         </p>
 
         {/* Processo / partes */}
-        {(task.numero_processo || task.partes_resumidas || task.processo) && (
+        {(mostrarNumero || task.partes_resumidas || task.processo?.titulo) && (
           <div className="space-y-0.5">
-            {(task.numero_processo || task.processo?.numero_processo) && (
-              <p className="text-[10px] font-mono text-[var(--color-ink-3)] truncate">
-                {task.numero_processo ?? task.processo?.numero_processo}
-              </p>
+            {mostrarNumero && (
+              <p className="text-[10px] font-mono text-[var(--color-ink-3)] break-all">{numeroProcesso}</p>
             )}
             {task.partes_resumidas && (
-              <p className="text-[11px] text-[var(--color-ink-2)] truncate">{task.partes_resumidas}</p>
+              <p className="text-[11px] text-[var(--color-ink-2)] break-words">{task.partes_resumidas}</p>
             )}
-            {!task.partes_resumidas && task.processo?.titulo && (
-              <p className="text-[11px] text-[var(--color-ink-2)] truncate">{task.processo.titulo}</p>
+            {!task.partes_resumidas && task.processo?.titulo && task.processo.titulo !== task.titulo && (
+              <p className="text-[11px] text-[var(--color-ink-2)] break-words">{task.processo.titulo}</p>
             )}
           </div>
         )}
@@ -150,17 +152,26 @@ export default function KanbanCard({ task, userColor, showResponsavel, onEdit, o
           </div>
         )}
 
-        {/* Prazo */}
-        {task.data && (
-          <div className={cn(
-            'flex items-center gap-1.5 text-[10px] font-medium rounded-lg px-2 py-1',
-            vencido   ? 'bg-red-50 text-red-600'       :
-            venceHoje ? 'bg-orange-50 text-orange-600' :
-                        'bg-[var(--color-surface-warm)] text-[var(--color-ink-2)]',
-          )}>
-            {vencido ? <AlertTriangle size={10} /> : <Calendar size={10} />}
-            {vencido ? 'Vencido · ' : venceHoje ? 'Hoje · ' : ''}
-            {fmtDate(task.data)}
+        {/* Prazo e sinais do cartão (como os selos do Trello) */}
+        {(task.data || descricao) && (
+          <div className="flex items-center gap-2 flex-wrap">
+            {task.data && (
+              <span className={cn(
+                'inline-flex items-center gap-1.5 text-[11px] font-medium rounded-md px-2 py-0.5',
+                vencido   ? 'bg-red-50 text-red-600'       :
+                venceHoje ? 'bg-orange-50 text-orange-600' :
+                            'bg-[var(--color-surface-warm)] text-[var(--color-ink-2)]',
+              )}>
+                {vencido ? <AlertTriangle size={11} /> : <Calendar size={11} />}
+                {vencido ? 'Vencido · ' : venceHoje ? 'Hoje · ' : ''}
+                {fmtDate(task.data)}
+              </span>
+            )}
+            {descricao && (
+              <span title={descricao.slice(0, 800)} aria-label="Cartão com descrição" className="inline-flex items-center text-[var(--color-ink-3)]">
+                <AlignLeft size={13} />
+              </span>
+            )}
           </div>
         )}
 
