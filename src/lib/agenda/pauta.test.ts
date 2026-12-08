@@ -32,6 +32,39 @@ describe('montagem da pauta', () => {
   })
 })
 
+describe('parte contrária quando o cadastro do processo não a traz', () => {
+  const com = (partes: Array<[string, string]>, cliente = 'GO DESIGN REPRESENTAÇÃO COMERCIAL LTDA') => montarItemPauta({
+    ...base,
+    processo: { ...base.processo, parte_contraria: null, cliente: { nome: cliente }, partes_processo: partes.map(([tipo_parte, pessoa_nome]) => ({ tipo_parte, pessoa_nome })) },
+  }).parteContraria
+
+  it('usa o réu cadastrado nas partes', () => {
+    expect(com([['reu', 'VALESSA LIDIANE FIGUEIREDO']])).toBe('VALESSA LIDIANE FIGUEIREDO')
+  })
+  it('quando há autor que não é o cliente, o cliente está na defesa: a parte contrária é o autor, não o corréu', () => {
+    expect(com([['autor', 'NANCI ESTRELA'], ['reu', 'CINEX TECNOLOGIA LTDA']])).toBe('NANCI ESTRELA')
+  })
+  it('quando o cliente é o autor, a parte contrária é o réu', () => {
+    expect(com([['autor', 'Go Design Representacao Comercial Ltda.'], ['reu', 'GOL LINHAS AEREAS S.A.']])).toBe('GOL LINHAS AEREAS S.A.')
+  })
+  it('reconhece o cliente escrito de outro jeito e não o mostra como parte contrária', () => {
+    expect(com([['reu', 'ALIANCA TECNOLOGIA LTDA.']], 'ALIANÇA TECNOLOGIA S.A.')).toBeNull()
+  })
+  it('não aproveita "terceiro" nem "outro", que vieram misturados da importação', () => {
+    expect(com([['terceiro', 'sanderson/banco do brasil'], ['outro', 'FULANO']])).toBeNull()
+  })
+  it('junta os nomes sem repetir e resume quando são muitos', () => {
+    expect(com([['reu', 'A LTDA'], ['reu', 'A LTDA'], ['reu', 'B LTDA']])).toBe('A LTDA; B LTDA')
+    expect(com([['reu', 'A'], ['reu', 'B'], ['reu', 'C'], ['reu', 'D'], ['reu', 'E']])).toBe('A; B; C e outros 2')
+  })
+  it('o que foi escrito na própria audiência ou no processo continua valendo', () => {
+    const partes_processo = [{ tipo_parte: 'reu', pessoa_nome: 'DAS PARTES' }]
+    expect(montarItemPauta({ ...base, processo: { ...base.processo, partes_processo } }).parteContraria).toBe('AMANDA LAKTINI')
+    expect(montarItemPauta({ ...base, opposing_party_name: 'DA AUDIÊNCIA', processo: { ...base.processo, partes_processo } }).parteContraria).toBe('DA AUDIÊNCIA')
+    expect(montarItemPauta({ ...base, opposing_party_name: '  ', processo: { ...base.processo, parte_contraria: '', partes_processo } }).parteContraria).toBe('DAS PARTES')
+  })
+})
+
 describe('PDF da pauta', () => {
   const item = (n: number, extra: Partial<ItemPauta> = {}): ItemPauta => ({
     ...montarItemPauta(base), id: `i${n}`, data: n % 2 ? '2026-11-16' : '2026-11-17', ...extra,
