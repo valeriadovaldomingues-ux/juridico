@@ -60,6 +60,7 @@ export async function POST(req: NextRequest) {
     // aceita tanto 'data' (nome do campo KanbanTask) quanto 'prazo' (legado)
     data: dataField, prazo,
     tipo, categoria,
+    trello_list_id,
   } = body
 
   const prazoFinal: string | null = dataField ?? prazo ?? null
@@ -72,6 +73,19 @@ export async function POST(req: NextRequest) {
   }
 
   const supabase = await createClient()
+
+  // Cartão criado dentro de uma lista do quadro: só vale sem responsável (com responsável vai para a pessoa),
+  // e o nome e a posição vêm do cadastro das listas.
+  let lista: { trello_list_id: string; trello_list_name: string | null; posicao: number | null } | null = null
+  if (trello_list_id && !responsavel_id) {
+    const { data: achada } = await supabase
+      .from('trello_list_mappings')
+      .select('trello_list_id, trello_list_name, posicao')
+      .eq('trello_list_id', trello_list_id)
+      .maybeSingle()
+    if (!achada) return NextResponse.json({ error: 'Lista não encontrada' }, { status: 400 })
+    lista = achada
+  }
 
   // Próxima ordem dentro da coluna de status (sem filtrar por responsável)
   const { data: maxRow } = await supabase
@@ -101,6 +115,9 @@ export async function POST(req: NextRequest) {
       status,
       prioridade,
       responsavel_id:   responsavel_id           ?? null,
+      trello_list_id:   lista?.trello_list_id    ?? null,
+      trello_list_nome: lista?.trello_list_name  ?? null,
+      trello_list_pos:  lista?.posicao           ?? null,
       processo_id:      processo_id              ?? null,
       numero_processo:  numero_processo?.trim()  ?? null,
       partes_resumidas: partes_resumidas?.trim() ?? null,
@@ -109,6 +126,7 @@ export async function POST(req: NextRequest) {
       publicacao_id:    publicacao_id            ?? null,
       origem,
       data:             prazoFinal,
+      concluido_em:     status === 'concluido' ? now : null,
       ordem,
       sla_level:        sla.sla_level,
       sla_due_at:       sla.sla_due_at,
