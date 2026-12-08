@@ -1,25 +1,47 @@
 // Onde os registros da PLANILHA SEMANAL são gravados e de onde vem o histórico da PLANILHA DIÁRIA: o Kanban do PEDV
-// (kanban_tasks, origem 'automacao'). Nada aqui fala com o Trello: a rotina nasce para dispensá-lo.
-//
-// Histórico da diária: o gatilho do banco (kanban_lista_historico) registra cada movimentação a partir da migração;
-// antes disso só há aproximação pela data de criação do cartão (o CNJ é lido do título, pois o número do processo vem
-// vazio nos cartões do Trello). A rotina só afirma "não passou pela diária" quando o registro cobre a semana inteira.
+// (kanban_tasks, origem 'automacao'). A única conversa com o Trello é de LEITURA, enquanto a coleta diária passar por
+// lá: cartão criado e arquivado antes da sincronização nunca chega ao Kanban.
 
 import { createHash } from 'node:crypto'
 import { digitosCnj, formatarCnj } from '@/lib/ingest/planilha-diaria'
 import { calculateSimpleSLA } from '@/lib/kanban-sla'
+import { fetchClosedCards, fetchLists } from '@/lib/trello/api'
 import type { PassagemDiaria } from './cartao'
-import { diasNaDiaria, ehColunaDiaria, type EstadoCartao } from './historico'
-import { extrairProcessos } from './util'
+import { lerCartaoDiaria, type CartaoBruto } from './historico'
+import { erroSeguro } from './util'
 
 type Db = { from: (t: string) => any }  // eslint-disable-line @typescript-eslint/no-explicit-any
 
 export interface Destino {
   nome: 'pedv'
-  historico(cnjs: string[], semana: { inicio: string; fim: string }): Promise<{ porCnj: Map<string, PassagemDiaria[]>; avisos: string[]; inicioRegistro: string | null }>
+  /** cartões da diária destes processos; `desde` = data da publicação mais antiga em análise */
+  historico(cnjs: string[], desde: string): Promise<{ porCnj: Map<string, PassagemDiaria[]>; avisos: string[]; completo: boolean }>
   /** descrições de tudo o que já existe na PLANILHA SEMANAL (inclusive arquivado), para não duplicar */
   existentes(): Promise<Array<{ descricao: string; referencia: string }>>
   criar(r: { titulo: string; marcador: string; comentario: string }): Promise<{ referencia: string }>
+}
+
+export interface CartaoArquivado { id: string; name: string; desc: string; lista: string }
+export type LerArquivados = (desde: string) => Promise<CartaoArquivado[]>
+
+/** O id de um cartão do Trello começa com o instante em que ele nasceu (segundos, em hexadecimal). */
+const nascimentoTrello = (id: string | null): string | null => {
+  const segundos = /^[0-9a-f]{24}$/i.test(id ?? '') ? parseInt(id!.slice(0, 8), 16) : 0
+  return segundos ? new Date(segundos * 1000).toISOString() : null
+}
+
+/** Arquivados do quadro do Trello (só leitura). Sem integração ativa, o Kanban é a única fonte. */
+const arquivadosDoTrello = (db: Db): LerArquivados => async desde => {
+  const { data, error } = await db.from('trello_integrations').select('board_id, api_key, api_token')
+    .eq('ativo', true).order('created_at', { ascending: false }).limit(1).maybeSingle()
+  if (error) throw new Error(`integração não lida: ${error.message}`)
+  if (!data) return []
+  const [cartoes, listas] = await Promise.all([
+    fetchClosedCards(data.board_id, desde, data.api_key, data.api_token),
+    fetchLists(data.board_id, data.api_key, data.api_token),
+  ])
+  const nomes = new Map(listas.map(l => [l.id, l.name]))
+  return cartoes.map(c => ({ id: c.id, name: c.name, desc: c.desc ?? '', lista: nomes.get(c.idList) ?? 'sem coluna' }))
 }
 
 const NOME_SEMANAL = 'PLANILHA SEMANAL'
@@ -35,50 +57,55 @@ export async function escolherDestino(db: Db): Promise<Destino | { erro: string 
   return destinoPedv(db, semanal)
 }
 
-function destinoPedv(db: Db, semanal: { trello_list_id: string; trello_list_name: string; posicao: number | null }): Destino {
+export function destinoPedv(db: Db, semanal: { trello_list_id: string; trello_list_name: string; posicao: number | null }, lerArquivados: LerArquivados = arquivadosDoTrello(db)): Destino {
   return {
     nome: 'pedv',
-    async historico(cnjs, semana) {
+    async historico(cnjs, desde) {
       const digitos = [...new Set(cnjs.map(c => digitosCnj(c)).filter(Boolean) as string[])]
       const porCnj = new Map<string, PassagemDiaria[]>()
       const avisos: string[] = []
-      const { data: ini } = await db.from('kanban_lista_historico').select('em').eq('tipo', 'inicio').order('em', { ascending: true }).limit(1).maybeSingle()
-      const inicioRegistro: string | null = ini?.em ?? null
-      if (!digitos.length) return { porCnj, avisos, inicioRegistro }
-
-      // 1) Exato: movimentações registradas pelo gatilho do banco.
-      const { data: estados, error: e1 } = await db.from('kanban_lista_historico')
-        .select('task_id, cnj_digitos, lista_nome, arquivado, em').eq('tipo', 'estado').in('cnj_digitos', digitos).order('em', { ascending: true })
-      if (e1) avisos.push(`Histórico de movimentações não lido: ${e1.message}`)
-      const porTarefa = new Map<string, { cnj: string; estados: EstadoCartao[] }>()
-      for (const e of (estados ?? []) as Array<{ task_id: string; cnj_digitos: string } & EstadoCartao>) {
-        const t = porTarefa.get(e.task_id) ?? { cnj: e.cnj_digitos, estados: [] }
-        t.estados.push(e); porTarefa.set(e.task_id, t)
+      let completo = true
+      if (!digitos.length) return { porCnj, avisos, completo }
+      const falhou = (aviso: string) => { completo = false; avisos.push(aviso) }
+      const procurados = new Set(digitos)
+      const guardar = (bruto: CartaoBruto, colunaAtual: string, referencia: string) => {
+        const c = lerCartaoDiaria(bruto)
+        if (c && procurados.has(c.cnj)) porCnj.set(c.cnj, [...(porCnj.get(c.cnj) ?? []), { publicacao: c.publicacao, entrada: c.entrada, colunaAtual, referencia }])
       }
 
-      // 2) Aproximado: cartões das colunas da diária com o CNJ no título (o número do processo costuma vir vazio nos
-      //    cartões do Trello). Vale a data de criação do cartão, se caiu na semana anterior.
-      const filtros = digitos.map(d => `titulo.ilike.%${formatarCnj(d)}%`).join(',')
-      const { data: cartoes, error: e2 } = await db.from('kanban_tasks')
-        .select('id, titulo, trello_list_nome, arquivado, created_at').or(filtros)
-      if (e2) avisos.push(`Cartões da diária não lidos: ${e2.message}`)
-      for (const c of (cartoes ?? []) as Array<{ id: string; titulo: string; trello_list_nome: string | null; arquivado: boolean; created_at: string }>) {
-        const cnj = extrairProcessos(c.titulo).map(x => digitosCnj(x)!).find(d => digitos.includes(d))
-        if (!cnj) continue
-        const coluna = `${c.trello_list_nome ?? 'sem coluna'}${c.arquivado ? ' (arquivado)' : ''}`
-        const referencia = `cartão "${c.titulo.slice(0, 80)}" no Kanban do PEDV`
-        const exato = porTarefa.get(c.id)
-        let dias: string[]
-        let aproximada = false
-        if (exato) dias = diasNaDiaria(exato.estados, semana)
-        else {
-          const criado = new Date(c.created_at).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })
-          dias = ehColunaDiaria(c.trello_list_nome) || c.arquivado ? (criado >= semana.inicio && criado <= semana.fim ? [criado] : []) : []
-          aproximada = true
+      // 1) Kanban. Em lotes, porque cada consulta devolve no máximo 1.000 linhas.
+      const jaNoKanban = new Set<string>()
+      for (let i = 0; i < digitos.length; i += 40) {
+        const lote = digitos.slice(i, i + 40)
+        const { data: cartoes, error } = await db.from('kanban_tasks')
+          .select('id, titulo, descricao, trello_list_nome, arquivado, arquivado_em, created_at, origem, origem_id')
+          .or(lote.map(d => `titulo.ilike.%${formatarCnj(d)}%`).join(','))
+        if (error) falhou(`Cartões da diária não lidos: ${error.message}`)
+        for (const t of (cartoes ?? []) as Array<{ id: string; titulo: string; descricao: string | null; trello_list_nome: string | null; arquivado: boolean; arquivado_em: string | null; created_at: string; origem: string; origem_id: string | null }>) {
+          if (t.origem === 'trello' && t.origem_id) jaNoKanban.add(t.origem_id)
+          // Cartão de sombra da coleta (arquivado sem data de arquivamento): nunca apareceu no quadro.
+          if (t.origem === 'automacao' && t.arquivado && !t.arquivado_em) continue
+          guardar(
+            { titulo: t.titulo, descricao: t.descricao, coluna: t.trello_list_nome, arquivado: t.arquivado, criadoEm: (t.origem === 'trello' ? nascimentoTrello(t.origem_id) : null) ?? t.created_at, chaveIngest: t.origem === 'automacao' ? t.origem_id : null },
+            `${t.trello_list_nome ?? 'sem coluna'}${t.arquivado ? ' (arquivado)' : ''}`,
+            `cartão "${t.titulo.slice(0, 80)}" no Kanban do PEDV`,
+          )
         }
-        if (dias.length) porCnj.set(cnj, [...(porCnj.get(cnj) ?? []), { dias, colunaAtual: coluna, referencia, fonte: 'pedv', aproximada }])
       }
-      return { porCnj, avisos, inicioRegistro }
+
+      // 2) Arquivados no Trello que o Kanban não tem. O id do cartão carrega a data de criação.
+      try {
+        for (const c of await lerArquivados(desde)) {
+          if (jaNoKanban.has(c.id)) continue
+          const criadoEm = nascimentoTrello(c.id) ?? `${desde}T12:00:00Z`
+          guardar(
+            { titulo: c.name, descricao: c.desc, coluna: c.lista, arquivado: true, criadoEm },
+            `${c.lista} (arquivado no Trello)`,
+            `cartão "${c.name.slice(0, 80)}" arquivado no Trello`,
+          )
+        }
+      } catch (e) { falhou(`Arquivados do Trello não lidos: ${erroSeguro(e)}`) }
+      return { porCnj, avisos, completo }
     },
     async existentes() {
       const { data } = await db.from('kanban_tasks').select('id, descricao').eq('trello_list_id', semanal.trello_list_id).ilike('descricao', '%AUTOMACAO_%')

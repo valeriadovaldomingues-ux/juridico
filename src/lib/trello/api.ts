@@ -36,6 +36,22 @@ export function fetchOpenCards(boardId: string, key: string, token: string): Pro
   )
 }
 
+/** Cartões arquivados criados a partir de `desde` (AAAA-MM-DD), de 1.000 em 1.000. Só leitura. */
+export async function fetchClosedCards(boardId: string, desde: string, key: string, token: string): Promise<TrelloCard[]> {
+  const todos: TrelloCard[] = []
+  let antes = ''
+  for (let pagina = 0; pagina < 10; pagina++) {
+    const lote = await trelloFetch<TrelloCard[]>(
+      `/boards/${boardId}/cards?filter=closed&fields=id,name,desc,idList&limit=1000&since=${desde}${antes ? `&before=${antes}` : ''}`,
+      key, token,
+    )
+    todos.push(...lote)
+    if (lote.length < 1000) return todos
+    antes = lote.map(c => c.id).sort()[0]
+  }
+  throw new Error('Trello: arquivados demais para ler de uma vez')
+}
+
 /** Cria um card novo numa lista. idMembers vira o parâmetro `idMembers`
  *  aceito pelo POST /1/cards do Trello (mesma chamada já atribui os
  *  membros — o Trello notifica cada um por e-mail sozinho). */
