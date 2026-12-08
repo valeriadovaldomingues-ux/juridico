@@ -10,14 +10,17 @@ export default async function ProcessosPage({ searchParams }: { searchParams: Pr
   const params = await searchParams
   const supabase = await createClient()
 
-  let query = supabase
-    .from('processos')
-    .select('*, cliente:clientes(id, nome), partes_processo(id, pessoa_nome, tipo_parte)')
-    .order('created_at', { ascending: false })
+  // `nome` vem das sugestões da busca: só os processos daquele cliente/parte (nome exato).
+  const nome = (params.nome ?? '').trim()
+  const campos = '*, cliente:clientes(id, nome), partes_processo(id, pessoa_nome, tipo_parte)'
+  let query = (nome
+    ? supabase.rpc('processos_por_nome', { p_nome: nome }).select(campos)
+    : supabase.from('processos').select(campos)
+  ).order('created_at', { ascending: false })
 
   // Busca geral: título, nº do processo, nome do cliente/partes e CPF/CNPJ (com ou sem
   // pontuação, sem diferenciar acento/maiúscula). `titulo` segue valendo para links antigos.
-  const busca = (params.q ?? params.titulo ?? '').trim()
+  const busca = nome ? '' : (params.q ?? params.titulo ?? '').trim()
   let buscaLimitada = false
   if (busca) {
     const { data: ids } = await supabase.rpc('processos_ids_busca', { q: busca })
@@ -29,7 +32,7 @@ export default async function ProcessosPage({ searchParams }: { searchParams: Pr
   // pessoa marcar "Ver encerrados e arquivados", ou quando está procurando (texto, nº) ou filtrando
   // por um status — aí a lista tem que achar o processo mesmo que ele esteja encerrado.
   const verEncerrados = params.encerrados === '1'
-  const procurando = !!(busca || params.numero || params.status)
+  const procurando = !!(nome || busca || params.numero || params.status)
   if (!verEncerrados && !procurando) query = query.not('status', 'in', '("encerrado","arquivado")')
   if (params.numero) query = query.ilike('numero_processo', `%${params.numero}%`)
   if (params.area_direito) query = query.eq('area_direito', params.area_direito)

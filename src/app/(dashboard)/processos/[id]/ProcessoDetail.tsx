@@ -1,7 +1,8 @@
 'use client'
 
 import ConferirTribunal from './ConferirTribunal'
-import { useEffect, useMemo, useState, type ComponentType, type Dispatch, type SetStateAction } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore, type ComponentType, type Dispatch, type SetStateAction } from 'react'
+import { lerUltimaLista } from '@/lib/processos/ultima-lista'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
@@ -194,6 +195,8 @@ function fromInputDateTimeValue(value: string) {
 
 // ─── Componente principal ─────────────────────────────────────────────────────
 
+const semAssinatura = () => () => {}
+
 export default function ProcessoDetail({
   processo,
   partes: partesIniciais,
@@ -229,6 +232,8 @@ export default function ProcessoDetail({
   const relatorios = relatoriosIniciais ?? []
   const auroraClienteHistorico = useMemo(() => auroraClienteHistoricoIniciais ?? [], [auroraClienteHistoricoIniciais])
   const router = useRouter()
+  // O "← Processos" volta para a lista com a pesquisa que a pessoa tinha feito.
+  const listaAnterior = useSyncExternalStore(semAssinatura, () => lerUltimaLista(window.sessionStorage), () => '/processos')
   const latestAndamento = andamentos[0] ?? null
   // Próximo prazo em aberto: prazos cadastrados + itens de prazo da Agenda, o mais próximo de hoje.
   const hojeISO = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })
@@ -283,7 +288,7 @@ export default function ProcessoDetail({
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
           <Link
-            href="/processos"
+            href={listaAnterior}
             className="flex items-center gap-1.5 text-sm text-[#6b7280] hover:text-[#1a1d23] transition-colors"
           >
             <ArrowLeft size={15} /> Processos
