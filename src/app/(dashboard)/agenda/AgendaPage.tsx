@@ -13,6 +13,7 @@ import {
 } from './agenda-types'
 import AgendaModal from './AgendaModal'
 import PautaAudienciasButton from './PautaAudienciasButton'
+import { separarAnteriores } from '@/lib/agenda/anteriores'
 import { ehAudienciaOuPericia, erroProcessoDaAudiencia, normalizarCamposAudiencia } from '@/lib/agenda/audiencia'
 import ListView  from './views/ListView'
 import DayView   from './views/DayView'
@@ -83,6 +84,7 @@ export default function AgendaPage({
   const [filterDe,         setFilterDe]         = useState('')
   const [filterAte,        setFilterAte]        = useState('')
   const [showExtraFilters, setShowExtraFilters] = useState(false)
+  const [mostrarAnteriores, setMostrarAnteriores] = useState(false)
 
   // ── Modal ──────────────────────────────────────────────────────────────────
   const [modalOpen, setModalOpen] = useState(false)
@@ -116,6 +118,11 @@ export default function AgendaPage({
       if (!match) return false
     }
     return true
+  })
+
+  // Só a lista esconde os anteriores: calendários e horas continuam com tudo.
+  const lista = separarAnteriores(filtered, today, {
+    mostrar: mostrarAnteriores, busca: filterBusca, processo: filterProcesso, de: filterDe, ate: filterAte, status: filterStatus,
   })
 
   const timeSummary = useMemo(() => {
@@ -635,9 +642,25 @@ export default function AgendaPage({
       </div>
 
       {/* ── View content ── */}
+      {view === 'lista' && lista.anteriores > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] text-[13px] text-[var(--color-ink-2)]">
+          <span>
+            {mostrarAnteriores ? 'Mostrando também' : 'Escondidos:'} {lista.anteriores.toLocaleString('pt-BR')} compromisso{lista.anteriores !== 1 ? 's' : ''} anterior{lista.anteriores !== 1 ? 'es' : ''} a hoje
+            {lista.semBaixa > 0 && <strong className="text-red-600"> · {lista.semBaixa.toLocaleString('pt-BR')} sem baixa</strong>}
+          </span>
+          <button
+            type="button"
+            onClick={() => setMostrarAnteriores(v => !v)}
+            className="px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white font-semibold hover:bg-[var(--color-surface-warm)] transition-colors"
+          >
+            {mostrarAnteriores ? 'Esconder anteriores' : 'Mostrar anteriores'}
+          </button>
+        </div>
+      )}
+
       {view === 'lista' && (
           <ListView
-            items={filtered}
+            items={lista.visiveis}
             today={today}
             in3Days={in3Days}
             in7Days={in7Days}
