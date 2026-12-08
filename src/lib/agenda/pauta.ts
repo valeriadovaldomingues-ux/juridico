@@ -38,11 +38,37 @@ interface LinhaBanco {
   processo: Embutido<{
     numero_processo: string | null; vara: string | null; comarca: string | null; tribunal: string | null; parte_contraria: string | null
     cliente: Embutido<{ nome: string | null }>
+    partes_processo?: Array<{ pessoa_nome: string | null; tipo_parte: string | null }> | null
   }>
 }
 
 const um = <T,>(v: Embutido<T>): T | null => (Array.isArray(v) ? v[0] ?? null : v)
 const hhmm = (h: string | null) => (h ? h.slice(0, 5) : null)
+
+// Nome em palavras, sem acento, pontuação, "de/da/do/e" nem o tipo societário.
+const palavras = (nome: string) => nome.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+  .replace(/\bs[./]a\b\.?/g, ' ').split(/[^a-z0-9]+/).filter(w => w && !/^(de|da|do|das|dos|e|ltda|sa|me|epp|eireli)$/.test(w))
+
+/** O mesmo nome, ainda que um deles esteja abreviado (a partir de duas palavras). */
+function mesmoNome(a: string, b: string): boolean {
+  const [curto, longo] = [palavras(a), palavras(b)].sort((x, y) => x.length - y.length)
+  return curto.length > 0 && (curto.length >= 2 || curto.length === longo.length) && curto.every((w, i) => w === longo[i])
+}
+
+/**
+ * Parte contrária deduzida das partes do processo, só autor e réu ("terceiro" e "outro" vieram misturados da importação).
+ * Se há autor que não é o cliente, o cliente está na defesa; senão, são os réus. Na dúvida, fica em branco.
+ */
+function dasPartes(partes: Array<{ pessoa_nome: string | null; tipo_parte: string | null }>, clientes: string[]): string | null {
+  const ehCliente = (nome: string) => clientes.some(c => mesmoNome(nome, c))
+  const validas = partes.flatMap(p => (p.pessoa_nome?.trim() ? [{ nome: p.pessoa_nome.trim(), tipo: p.tipo_parte }] : []))
+  const outros = (tipo: string) => [...new Set(validas.filter(p => p.tipo === tipo && !ehCliente(p.nome)).map(p => p.nome))]
+  const clienteAutor = validas.some(p => p.tipo === 'autor' && ehCliente(p.nome))
+  const autores = clienteAutor ? [] : outros('autor')
+  const nomes = autores.length ? autores : outros('reu')
+  if (!nomes.length) return null
+  return nomes.slice(0, 3).join('; ') + (nomes.length > 3 ? ` e outros ${nomes.length - 3}` : '')
+}
 
 /** Monta um item da pauta: dados do processo vinculado e, nas audiências antigas sem vínculo, os que vieram na importação. */
 export function montarItemPauta(l: LinhaBanco): ItemPauta {
@@ -63,7 +89,8 @@ export function montarItemPauta(l: LinhaBanco): ItemPauta {
     processo: proc?.numero_processo ?? limparNumeroProcesso(l.process_number),
     comarcaVara: [vara, comarca].filter(Boolean).join(' — ') || null,
     cliente: cliente ?? null,
-    parteContraria: l.opposing_party_name ?? proc?.parte_contraria ?? null,
+    parteContraria: l.opposing_party_name?.trim() || proc?.parte_contraria?.trim()
+      || dasPartes(proc?.partes_processo ?? [], [um(l.cliente)?.nome, um(proc?.cliente ?? null)?.nome, l.client_name].filter((n): n is string => !!n)),
     responsaveis: responsaveisDaAudiencia(l.responsavel),
     descricao: l.descricao,
     semProcesso: !l.processo_id,
@@ -73,7 +100,7 @@ export function montarItemPauta(l: LinhaBanco): ItemPauta {
 /** Audiências e perícias do período (inclusive canceladas, marcadas como tal), em ordem de data e hora. */
 export async function buscarPauta(db: SupabaseClient, de: string, ate: string): Promise<ItemPauta[]> {
   const { data, error } = await db.from('agenda_items')
-    .select('id, tipo, status, data_inicio, hora_inicio, hora_fim, descricao, responsavel, process_number, client_name, opposing_party_name, court, county, processo_id, audiencia_tipo, audiencia_modalidade, audiencia_local, cliente:clientes(nome), processo:processos(numero_processo, vara, comarca, tribunal, parte_contraria, cliente:clientes(nome))')
+    .select('id, tipo, status, data_inicio, hora_inicio, hora_fim, descricao, responsavel, process_number, client_name, opposing_party_name, court, county, processo_id, audiencia_tipo, audiencia_modalidade, audiencia_local, cliente:clientes(nome), processo:processos(numero_processo, vara, comarca, tribunal, parte_contraria, cliente:clientes(nome), partes_processo(pessoa_nome, tipo_parte))')
     .in('tipo', ['audiencia', 'pericia']).gte('data_inicio', de).lte('data_inicio', ate)
     .order('data_inicio').order('hora_inicio', { nullsFirst: true })
   if (error) throw new Error(error.message)
