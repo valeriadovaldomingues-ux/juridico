@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ehAudienciaOuPericia, erroProcessoDaAudiencia, limparNumeroProcesso, normalizarCamposAudiencia, responsaveisDaAudiencia, rotuloStatusAudiencia, avisoTipoDivergente, opcoesDeResponsavel, trocarResponsavel } from './audiencia'
+import { ehAudienciaOuPericia, erroProcessoDaAudiencia, limparNumeroProcesso, normalizarCamposAudiencia, responsaveisDaAudiencia, rotuloStatusAudiencia, avisoTipoDivergente, carregarEquipe, opcoesDeResponsavel, trocarResponsavel } from './audiencia'
 
 describe('audiência: regras e campos', () => {
   it('audiência e perícia exigem processo; os demais tipos não', () => {
@@ -50,6 +50,19 @@ describe('responsáveis escolhidos em lista', () => {
     expect(opcoesDeResponsavel(['Ana', 'Bia'], 'Valéria')).toEqual(['Valéria', 'Ana', 'Bia'])
     expect(opcoesDeResponsavel(['Ana', 'Bia'], 'Bia')).toEqual(['Ana', 'Bia'])
     expect(opcoesDeResponsavel(['Ana'], '')).toEqual(['Ana'])
+  })
+})
+
+describe('equipe para escolher o responsável', () => {
+  // A tabela de perfis só deixa advogado e estagiário verem o próprio cadastro; a função da equipe mostra todos.
+  it('vem da função perfis_equipe, em ordem alfabética', async () => {
+    const chamadas: string[] = []
+    const banco = { rpc: async (nome: string) => { chamadas.push(nome); return { data: [{ nome: 'Tuane' }, { nome: 'Ágata' }, { nome: 'Breno' }], error: null } } }
+    expect(await carregarEquipe(banco)).toEqual(['Ágata', 'Breno', 'Tuane'])
+    expect(chamadas).toEqual(['perfis_equipe'])
+  })
+  it('sem resposta do banco, a lista fica vazia', async () => {
+    expect(await carregarEquipe({ rpc: async () => ({ data: null, error: { message: 'falhou' } }) })).toEqual([])
   })
 })
 

@@ -13,7 +13,7 @@ import {
 import type { AgendaTimeEntry, UserRole } from '@/types'
 import AgendaTimeEntriesSection from './components/AgendaTimeEntriesSection'
 import type { AgendaTimeEntryDraft } from '@/lib/agenda-time-entries'
-import { AUDIENCIA_MODALIDADES, AUDIENCIA_TIPOS, avisoTipoDivergente, ehAudienciaOuPericia, erroProcessoDaAudiencia, opcoesDeResponsavel, responsaveisDaAudiencia, trocarResponsavel } from '@/lib/agenda/audiencia'
+import { AUDIENCIA_MODALIDADES, AUDIENCIA_TIPOS, avisoTipoDivergente, carregarEquipe, ehAudienciaOuPericia, erroProcessoDaAudiencia, opcoesDeResponsavel, responsaveisDaAudiencia, trocarResponsavel } from '@/lib/agenda/audiencia'
 
 interface Props {
   form: AgendaForm
@@ -86,7 +86,7 @@ export default function AgendaModal({
   const [equipe, setEquipe] = useState<string[]>([])
   useEffect(() => {
     let vivo = true
-    fetchUsuarioOptions('', 20).then(ops => { if (vivo) setEquipe(ops.map(o => o.label)) }).catch(() => {})
+    carregarEquipe(createClient()).then(nomes => { if (vivo) setEquipe(nomes) }).catch(() => {})
     return () => { vivo = false }
   }, [])
 
