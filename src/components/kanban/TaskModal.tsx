@@ -11,6 +11,8 @@ import AnexosDoCartao from './AnexosDoCartao'
 import ConversaDoCartao from './ConversaDoCartao'
 import TextoRico from './TextoRico'
 import { useConversa } from './useConversa'
+import { camposDoDestino, opcoesDeDestino } from '@/lib/kanban/destino-cartao'
+import type { ListaMapeada } from '@/lib/kanban.service'
 
 const AREAS = [
   'Civil', 'Trabalhista', 'Criminal', 'Tributário',
@@ -23,7 +25,10 @@ interface Props {
   task?:      KanbanTask | null     // null = criar novo
   profiles:   KanbanProfile[]
   processos:  Processo[]
-  defaultResponsavelId?: string
+  /** cartão novo: coluna já escolhida (id da pessoa, `__list__<id>` ou vazio) */
+  destinoInicial?: string
+  /** listas do quadro que podem receber cartão novo */
+  listas?: ListaMapeada[]
   defaultStatus?: KanbanStatus
   publicacaoId?: string             // vindo de publicações
   publicacaoTexto?: string          // sugestão de título
@@ -36,7 +41,7 @@ interface Props {
 const inputCls = 'w-full px-3 py-2.5 text-[13px] bg-[#f9fafb] border border-[#e5e7eb] rounded-xl outline-none focus:bg-white focus:border-[#145A5B] text-[#374151] placeholder:text-[#c5cdd8] transition-all'
 
 export default function TaskModal({
-  task, profiles, processos, defaultResponsavelId, defaultStatus,
+  task, profiles, processos, destinoInicial, listas = [], defaultStatus,
   publicacaoId, publicacaoTexto, onClose, onSave, onContagem,
 }: Props) {
   const isEdit = !!task
@@ -52,7 +57,9 @@ export default function TaskModal({
   const [descricao,     setDescricao]     = useState(task?.descricao ?? '')
   const [status,        setStatus]        = useState<KanbanStatus>(task?.status ?? defaultStatus ?? 'a_fazer')
   const [prioridade,    setPrioridade]    = useState<KanbanPrioridade>(task?.prioridade ?? 'media')
-  const [responsavelId, setResponsavelId] = useState(task?.responsavel_id ?? defaultResponsavelId ?? '')
+  const [responsavelId, setResponsavelId] = useState(task?.responsavel_id ?? '')
+  const [destino,       setDestino]       = useState(destinoInicial ?? '')
+  const opcoes = opcoesDeDestino(profiles, listas)
   const [processoId,    setProcessoId]    = useState(task?.processo_id ?? '')
   const [partes,        setPartes]        = useState(task?.partes_resumidas ?? '')
   const [areaJuridica,  setAreaJuridica]  = useState(task?.area_juridica ?? '')
@@ -86,7 +93,8 @@ export default function TaskModal({
         descricao:        descricao.trim() || null,
         status,
         prioridade,
-        responsavel_id:   responsavelId || null,
+        // Cartão novo: o "Para quem" decide a coluna; na edição, só o responsável.
+        ...(isEdit ? { responsavel_id: responsavelId || null } : camposDoDestino(destino)),
         processo_id:      processoId || null,
         numero_processo:  processoSel?.numero_processo ?? task?.numero_processo ?? null,
         partes_resumidas: partes.trim() || null,
@@ -125,13 +133,13 @@ export default function TaskModal({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={isEdit ? 'Cartão' : 'Nova tarefa'}
+        aria-label={isEdit ? 'Cartão' : 'Novo cartão'}
         className={cn('relative flex w-full flex-col overflow-hidden rounded-2xl bg-white shadow-2xl max-h-[94vh]', isEdit ? 'max-w-5xl lg:h-[90vh]' : 'max-w-xl')}
         onClick={e => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-3 border-b border-[#eef0f3] px-5 py-3">
           <span className="truncate rounded-lg bg-[#eef0f3] px-2.5 py-1 text-[12px] font-semibold uppercase tracking-wide text-[#44546f]">
-            {isEdit ? lista ?? 'Cartão' : 'Nova tarefa'}
+            {isEdit ? lista ?? 'Cartão' : 'Novo cartão'}
           </span>
           <button onClick={onClose} aria-label="Fechar" className="w-8 h-8 shrink-0 flex items-center justify-center rounded-xl hover:bg-[#f3f4f6] text-[#9ca3af]">
             <X size={16} />
@@ -147,7 +155,7 @@ export default function TaskModal({
             value={titulo}
             rows={1}
             onChange={e => { setTitulo(e.target.value.replace(/\n/g, ' ')); setErro('') }}
-            placeholder="Título da tarefa"
+            placeholder="Título do cartão"
             aria-label="Título"
             className="w-full resize-none overflow-hidden rounded-lg border border-transparent bg-transparent px-1 text-[19px] font-bold leading-snug text-[#172b4d] outline-none hover:border-[#e5e7eb] focus:border-[#145A5B] placeholder:text-[#c5cdd8]"
           />
@@ -155,7 +163,20 @@ export default function TaskModal({
           {/* Responsável + Prazo */}
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-[11px] font-semibold text-[#7a8899] uppercase tracking-wide mb-1.5">Responsável</label>
+              <label htmlFor="cartao-para" className="block text-[11px] font-semibold text-[#7a8899] uppercase tracking-wide mb-1.5">{isEdit ? 'Responsável' : 'Para quem'}</label>
+              {!isEdit ? (
+                <select id="cartao-para" className={inputCls} value={destino} onChange={e => setDestino(e.target.value)}>
+                  <option value="">— Sem responsável —</option>
+                  <optgroup label="Pessoas">
+                    {opcoes.pessoas.map(o => <option key={o.valor} value={o.valor}>{o.nome}</option>)}
+                  </optgroup>
+                  {opcoes.listas.length > 0 && (
+                    <optgroup label="Listas do quadro">
+                      {opcoes.listas.map(o => <option key={o.valor} value={o.valor}>{o.nome}</option>)}
+                    </optgroup>
+                  )}
+                </select>
+              ) : (
               <SearchableCombobox
                 value={responsavelId}
                 selectedOption={profiles.find(p => p.id === responsavelId) ? {
@@ -172,6 +193,7 @@ export default function TaskModal({
                 noResultsText="Nenhum resultado encontrado."
                 allowClear
               />
+              )}
             </div>
             <div>
               <label className="block text-[11px] font-semibold text-[#7a8899] uppercase tracking-wide mb-1.5">Prazo</label>
@@ -303,7 +325,7 @@ export default function TaskModal({
               className="flex-1 py-2.5 rounded-xl bg-[#0F3D3E] text-white text-[13px] font-semibold hover:bg-[#145A5B] disabled:opacity-40 flex items-center justify-center gap-2"
             >
               {saving && <Loader2 size={13} className="animate-spin" />}
-              {saving ? 'Salvando…' : isEdit ? 'Salvar alterações' : 'Criar tarefa'}
+              {saving ? 'Salvando…' : isEdit ? 'Salvar alterações' : 'Criar cartão'}
             </button>
           </div>
           </div>

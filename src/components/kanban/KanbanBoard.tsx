@@ -6,7 +6,7 @@ import {
   PointerSensor, useSensor, useSensors, pointerWithin, type CollisionDetection,
 } from '@dnd-kit/core'
 import { aoSoltar, colunaConcluidos, colunaNaTela, listaDeConcluidos, separarConcluidos } from '@/lib/kanban/concluidos'
-import { EyeOff, RefreshCw, Search, X } from 'lucide-react'
+import { EyeOff, Plus, RefreshCw, Search, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { podeAtualizarDoTrello } from '@/lib/auth/acesso-por-usuario'
 import {
@@ -27,6 +27,7 @@ import {
 } from '@/lib/kanban.service'
 import { aplicarOrdens, calcularOrdens, chaveColuna } from '@/lib/kanban/mover'
 import { entraNoQuadroEscritorio } from '@/lib/kanban/quadro'
+import { colunaDoDestino, listasParaNovoCartao } from '@/lib/kanban/destino-cartao'
 import PersonalBoard from './PersonalBoard'
 import QuadroColuna from './QuadroColuna'
 import KanbanCard from './KanbanCard'
@@ -92,6 +93,8 @@ export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
   // undefined = fechado | null = novo | KanbanTask = edição
   const [modalTask,          setModalTask]          = useState<KanbanTask | null | undefined>(undefined)
   const [modalDefaultStatus, setModalDefaultStatus] = useState<KanbanStatus>('a_fazer')
+  const [modalDestino,       setModalDestino]       = useState('')
+  const [avisoCriado,        setAvisoCriado]        = useState('')
 
   // ── Estado do DnD ───────────────────────────────────────────────────────────
   const [activeTask, setActiveTask] = useState<KanbanTask | null>(null)
@@ -333,27 +336,32 @@ export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
     }).then(res => { if (!res.ok) setTasks(anterior) }).catch(() => setTasks(anterior))
   }, [tasks])
 
-  const handleAddTask = useCallback((status: KanbanStatus) => {
+  // `destino` = coluna já escolhida no formulário; sem ele, o cartão nasce para quem está criando.
+  const handleAddTask = useCallback((status: KanbanStatus, destino?: string) => {
     setModalDefaultStatus(status)
+    setModalDestino(destino ?? currentUser?.id ?? '')
+    setAvisoCriado('')
     setModalTask(null) // null = novo
-  }, [])
+  }, [currentUser])
 
   const handleSave = useCallback(async (data: Partial<KanbanTask>) => {
     if (modalTask === null) {
-      // Criação — atribui ao usuário logado se não definido
-      const payload = {
-        ...data,
-        responsavel_id: data.responsavel_id ?? currentUser?.id ?? null,
-      }
-      const newTask = await createTask(payload)
-      setTasks(prev => [...prev, newTask as KanbanTask])
+      // Criação — vale o "Para quem" do formulário (inclusive uma lista ou ninguém)
+      const newTask = await createTask(data) as KanbanTask
+      setTasks(prev => [...prev, newTask])
+      const concluidos = listaDeConcluidos(listasMapeadas)
+      const coluna = newTask.status === 'concluido' && concluidos
+        ? { id: colunaConcluidos(concluidos), nome: concluidos.nome }
+        : colunaDoDestino(newTask, profiles)
+      if (recolhidas.includes(coluna.id)) salvarRecolhidas(recolhidas.filter(id => id !== coluna.id))
+      setAvisoCriado(view === 'office' ? `Cartão criado na coluna ${coluna.nome}, no fim da lista.` : `Cartão criado: ${coluna.nome}.`)
     } else if (modalTask) {
       // Edição
       const updated = await updateTask(modalTask.id, data)
       // mantém o que a resposta não traz (contagem de comentários e anexos)
       setTasks(prev => prev.map(t => t.id === modalTask.id ? { ...t, ...(updated as KanbanTask) } : t))
     }
-  }, [modalTask, currentUser])
+  }, [modalTask, listasMapeadas, profiles, recolhidas, salvarRecolhidas, view])
 
   const handleContagem = useCallback((id: string, comentarios: number, anexos: number) => {
     setTasks(prev => prev.map(t => t.id === id
@@ -497,6 +505,13 @@ export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
   const barraBusca = (
     <>
     <div className="flex items-center gap-3 mb-4 flex-wrap">
+      <button
+        type="button"
+        onClick={() => handleAddTask('a_fazer')}
+        className="flex items-center gap-1.5 rounded-xl bg-[#0F3D3E] px-3.5 py-2 text-[13px] font-semibold text-white hover:bg-[#145A5B]"
+      >
+        <Plus size={14} /> Adicionar cartão
+      </button>
       <div className="relative w-full max-w-md">
         <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--color-ink-3)] pointer-events-none" />
         <input
@@ -519,6 +534,12 @@ export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
         </span>
       )}
     </div>
+    {avisoCriado && (
+      <div role="status" className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[12px] text-emerald-800">
+        {avisoCriado}
+        <button type="button" onClick={() => setAvisoCriado('')} className="font-semibold">Fechar</button>
+      </div>
+    )}
     {currentUser?.role !== 'comercial' && <PesquisaProcessos busca={busca} />}
     </>
   )
@@ -554,7 +575,8 @@ export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
             task={modalTask}
             profiles={profiles}
             processos={processos}
-            defaultResponsavelId={currentUser.id}
+            destinoInicial={modalDestino}
+            listas={listasMapeadas}
             defaultStatus={modalDefaultStatus}
             onClose={() => setModalTask(undefined)}
             onSave={handleSave}
@@ -579,6 +601,7 @@ export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
   const mostrarUnassigned = unassignedTasks.length > 0
   // Mesma ordem de colunas do Trello (pessoas e listas intercaladas pela posição da lista)
   const colunasOrdenadas = ordenarColunasTrello(colVisiveis, listColsVisiveis, tarefasVisiveis, listasMapeadas)
+  const listasAbertas = new Set(listasParaNovoCartao(listasMapeadas).map(l => l.id))
 
   return (
     <>
@@ -685,6 +708,7 @@ export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
                 onToggleRecolher={() => alternarRecolhida(item.col.profile.id)}
                 ordenacao={ordenacaoDaColuna(ordenacao, item.col.profile.id)}
                 onOrdenar={v => ordenarColuna(item.col.profile.id, v)}
+                onAdd={() => handleAddTask('a_fazer', item.col.profile.id)}
               />
             ) : (
               <QuadroColuna
@@ -702,6 +726,7 @@ export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
                 onToggleRecolher={() => alternarRecolhida(`__list__${item.col.key}`)}
                 ordenacao={ordenacaoDaColuna(ordenacao, `__list__${item.col.key}`)}
                 onOrdenar={v => ordenarColuna(`__list__${item.col.key}`, v)}
+                onAdd={listasAbertas.has(item.col.key) ? () => handleAddTask('a_fazer', `__list__${item.col.key}`) : undefined}
               />
             ))}
 
@@ -720,6 +745,7 @@ export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
                 onToggleRecolher={() => alternarRecolhida('__unassigned__')}
                 ordenacao={ordenacaoDaColuna(ordenacao, '__unassigned__')}
                 onOrdenar={v => ordenarColuna('__unassigned__', v)}
+                onAdd={() => handleAddTask('a_fazer', '')}
               />
             )}
           </div>
@@ -744,6 +770,8 @@ export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
           task={modalTask}
           profiles={profiles}
           processos={processos}
+          destinoInicial={modalDestino}
+          listas={listasMapeadas}
           defaultStatus={modalDefaultStatus}
           onClose={() => setModalTask(undefined)}
           onSave={handleSave}
