@@ -22,7 +22,11 @@ as $$
     union all
     select pp.pessoa_nome, case when pp.tipo_parte = 'outro' then 'envolvido' else 'contraria' end, pp.processo_id
     from partes_processo pp
-    where pp.processo_id is not null
+    join processos p on p.id = pp.processo_id
+    left join clientes c on c.id = p.cliente_id
+    -- O próprio cliente lançado também como parte não vira "parte contrária".
+    where public.chave_nome(pp.pessoa_nome) is distinct from public.chave_nome(c.nome)
+       or c.id is null
   ),
   casa as (
     select k.chave, k.nome, k.papel, k.pid, ' ' || k.chave like '% ' || t.txt || '%' as no_inicio
