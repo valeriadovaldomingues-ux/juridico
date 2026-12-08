@@ -1204,6 +1204,7 @@ function KanbanFromPubModal({
 }) {
   const [titulo,      setTitulo]      = useState(`Publicação: ${pub.numero_processo ?? getTextoPublicacao(pub)?.slice(0, 50) ?? ''}`.trim())
   const [responsavel, setResponsavel] = useState('')
+  const [responsavelOpcao, setResponsavelOpcao] = useState<SearchableComboboxOption | null>(null)
   const [prioridade,  setPrioridade]  = useState('media')
   const [prazo,       setPrazo]       = useState(pub.prazo_data ?? '')
   const [saving,      setSaving]      = useState(false)
@@ -1263,7 +1264,8 @@ function KanbanFromPubModal({
                 <label className="block text-[11px] font-semibold text-[#7a8899] uppercase tracking-wide mb-1.5">Responsável</label>
                 <SearchableCombobox
                   value={responsavel}
-                  onChange={(value) => setResponsavel(value)}
+                  selectedOption={responsavelOpcao}
+                  onChange={(value, option) => { setResponsavel(value); setResponsavelOpcao(option) }}
                   loadOptions={async (query) => fetchUsuarioOptions(query, 10)}
                   placeholder="— Sem responsável —"
                   searchPlaceholder="Buscar responsável por nome, e-mail ou função"

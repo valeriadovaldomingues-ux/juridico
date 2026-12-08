@@ -1,3 +1,4 @@
+import { listarEquipe } from '@/lib/equipe/listar'
 import { createClient } from '@/lib/supabase/server'
 import { createClient as svcClient }  from '@supabase/supabase-js'
 
@@ -13,7 +14,7 @@ function getServiceClient() {
 import Link from 'next/link'
 import { Plus, Users } from 'lucide-react'
 import ClientesTable from './ClientesTable'
-import type { Cliente, Profile } from '@/types'
+import type { Cliente } from '@/types'
 
 export default async function ClientesPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const params = await searchParams
@@ -53,11 +54,7 @@ export default async function ClientesPage({ searchParams }: { searchParams: Pro
   }))
 
   // Busca profiles para o filtro de responsável
-  const { data: profiles } = await supabase
-    .from('profiles')
-    .select('id, nome, role')
-    .eq('ativo', true)
-    .order('nome')
+  const { equipe: profiles } = await listarEquipe(supabase)
 
   return (
     <div className="internal-page space-y-6">
@@ -96,7 +93,7 @@ export default async function ClientesPage({ searchParams }: { searchParams: Pro
       <div className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] shadow-[0_12px_36px_rgba(13,34,53,0.05)] overflow-hidden">
         <ClientesTable
           clientes={clientes}
-          profiles={profiles as Profile[] ?? []}
+          profiles={profiles}
         />
       </div>
     </div>

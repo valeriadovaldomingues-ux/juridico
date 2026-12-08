@@ -1,5 +1,6 @@
 'use client'
 
+import { listarEquipe } from '@/lib/equipe/listar'
 import { useState, useEffect } from 'react'
 import {
   X, Loader2, CheckCircle2, AlertTriangle, Calendar,
@@ -102,12 +103,7 @@ export default function ProvidenciaModal({
   const [profiles, setProfiles] = useState<Profile[]>([])
   useEffect(() => {
     import('@/lib/supabase/client').then(({ createClient }) => {
-      createClient()
-        .from('profiles')
-        .select('id, nome')
-        .eq('ativo', true)
-        .order('nome')
-        .then(({ data }) => { if (data) setProfiles(data) })
+      listarEquipe(createClient()).then(({ equipe }) => setProfiles(equipe))
     })
   }, [])
 

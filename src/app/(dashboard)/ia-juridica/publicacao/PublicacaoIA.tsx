@@ -1,5 +1,6 @@
 'use client'
 
+import { listarEquipe } from '@/lib/equipe/listar'
 import { useState, useEffect, useMemo, useRef } from 'react'
 import {
   ArrowLeft, Newspaper, Loader2, Sparkles,
@@ -188,9 +189,7 @@ export default function PublicacaoIA({
 
   // ── Carregar perfis para delegação ────────────────────────────────────────
   useEffect(() => {
-    const supabase = createClient()
-    supabase.from('profiles').select('id, nome').eq('ativo', true).order('nome')
-      .then(({ data }) => { if (data) setProfiles(data) })
+    listarEquipe(createClient()).then(({ equipe }) => setProfiles(equipe))
   }, [])
 
   // ── Publicação e processo selecionados ────────────────────────────────────

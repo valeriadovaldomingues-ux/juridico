@@ -1,3 +1,4 @@
+import { listarEquipe } from '@/lib/equipe/listar'
 import { requireRole } from '@/lib/auth/guards'
 import { createClient } from '@/lib/supabase/server'
 import DocumentosPage from './DocumentosPage'
@@ -11,7 +12,7 @@ export default async function DocumentosRoute() {
     { data: modelos },
     { data: gerados },
     { data: processos },
-    { data: profiles },
+    { equipe: profiles },
   ] = await Promise.all([
     supabase
       .from('doc_modelos')
@@ -28,11 +29,7 @@ export default async function DocumentosRoute() {
       .select('id, numero_processo, titulo, area_direito, tribunal, vara, valor_causa, advogado_responsavel_id, cliente:clientes(nome), partes_processo(pessoa_nome, tipo_parte)')
       .in('status', ['ativo', 'suspenso'])
       .order('titulo'),
-    supabase
-      .from('profiles')
-      .select('id, nome')
-      .eq('ativo', true)
-      .order('nome'),
+    listarEquipe(supabase),
   ])
 
   return (

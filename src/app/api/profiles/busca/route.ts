@@ -1,3 +1,4 @@
+import { listarEquipe } from '@/lib/equipe/listar'
 import { NextRequest, NextResponse } from 'next/server'
 import { apiGuard } from '@/lib/auth/api-guard'
 import { createClient } from '@/lib/supabase/server'
@@ -29,25 +30,26 @@ export async function GET(req: NextRequest) {
 
   try {
     const supabase = await createClient()
-    // Equipe é pequena: busca tudo que está ativo e filtra aqui, sem acento e em qualquer ordem
-    // das palavras ("valeria" acha "Valéria do Val").
-    const { data: todos, error } = await supabase
-      .from('profiles')
-      .select('id, nome, email, role')
-      .eq('ativo', true)
-      .order('nome')
+    // O e-mail continua vindo da tabela profiles, então só aparece para quem já podia vê-lo.
+    const [{ equipe, error }, { data: contatos }] = await Promise.all([
+      listarEquipe(supabase),
+      supabase.from('profiles').select('id, email').eq('ativo', true),
+    ])
     if (error) {
       console.error('[profiles busca]', error)
       return NextResponse.json({ error: error.message }, { status: 500 })
     }
+    // Equipe é pequena: filtra aqui, sem acento e em qualquer ordem das palavras ("valeria" acha "Valéria do Val").
+    const emails = new Map(((contatos ?? []) as Array<{ id: string; email: string | null }>).map(c => [c.id, c.email]))
+    const todos = equipe.map(({ id, nome, role }) => ({ id, nome, role, email: emails.get(id) ?? null }))
 
     const tokens = normalizeSearchText(q).split(/\s+/).filter(Boolean)
-    const data = (todos ?? []).filter(p => !roles.length || roles.includes(p.role ?? '')).filter(p => {
+    const data = todos.filter(p => !roles.length || roles.includes(p.role ?? '')).filter(p => {
       const alvo = normalizeSearchText(`${p.nome ?? ''} ${p.email ?? ''} ${p.role ?? ''}`)
       return tokens.every(t => alvo.includes(t))
     }).slice(0, limit)
 
-    return NextResponse.json((data ?? []) as Array<{ id: string; nome: string; email: string | null; role: string | null }>)
+    return NextResponse.json(data)
   } catch (error) {
     console.error('[profiles busca]', error)
     return NextResponse.json({ error: 'Erro ao buscar profiles' }, { status: 500 })

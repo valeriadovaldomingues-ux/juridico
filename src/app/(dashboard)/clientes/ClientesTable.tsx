@@ -51,7 +51,7 @@ export default function ClientesTable({
   profiles,
 }: {
   clientes: Cliente[]
-  profiles: Profile[]
+  profiles: Pick<Profile, 'id' | 'nome' | 'role'>[]
 }) {
   const router = useRouter()
   const searchParams = useSearchParams()
