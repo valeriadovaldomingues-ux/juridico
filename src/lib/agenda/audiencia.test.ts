@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  ehAudienciaOuPericia, erroProcessoDaAudiencia, limparNumeroProcesso, normalizarCamposAudiencia,
-  responsaveisDaAudiencia, rotuloStatusAudiencia,
-} from './audiencia'
+import { ehAudienciaOuPericia, erroProcessoDaAudiencia, limparNumeroProcesso, normalizarCamposAudiencia, responsaveisDaAudiencia, rotuloStatusAudiencia, avisoTipoDivergente, opcoesDeResponsavel, trocarResponsavel } from './audiencia'
 
 describe('audiência: regras e campos', () => {
   it('audiência e perícia exigem processo; os demais tipos não', () => {
@@ -37,5 +34,37 @@ describe('audiência: regras e campos', () => {
     expect(normalizarCamposAudiencia({ audiencia_tipo: 'qualquer', audiencia_modalidade: 'x', audiencia_local: '   ' }))
       .toEqual({ audiencia_tipo: null, audiencia_modalidade: null, audiencia_local: null })
     expect(normalizarCamposAudiencia({})).toEqual({ audiencia_tipo: null, audiencia_modalidade: null, audiencia_local: null })
+  })
+})
+
+describe('responsáveis escolhidos em lista', () => {
+  it('troca o 1º e o 2º sem embaralhar', () => {
+    expect(trocarResponsavel('', 0, 'Ana')).toBe('Ana')
+    expect(trocarResponsavel('Ana', 1, 'Bia')).toBe('Ana / Bia')
+    expect(trocarResponsavel('Ana / Bia', 0, 'Caio')).toBe('Caio / Bia')
+    expect(trocarResponsavel('Ana / Bia', 1, '')).toBe('Ana')
+    expect(trocarResponsavel('Ana / Bia', 0, '')).toBe('Bia')
+    expect(trocarResponsavel('Ana', 1, 'Ana')).toBe('Ana')
+  })
+  it('mantém na lista o nome antigo que não é de nenhum usuário', () => {
+    expect(opcoesDeResponsavel(['Ana', 'Bia'], 'Valéria')).toEqual(['Valéria', 'Ana', 'Bia'])
+    expect(opcoesDeResponsavel(['Ana', 'Bia'], 'Bia')).toEqual(['Ana', 'Bia'])
+    expect(opcoesDeResponsavel(['Ana'], '')).toEqual(['Ana'])
+  })
+})
+
+describe('aviso de audiência cadastrada com outro tipo', () => {
+  it('avisa quando o texto fala em audiência ou perícia e o tipo é outro', () => {
+    expect(avisoTipoDivergente('tarefa', 'Preparar', 'Audiência de instrução às 10h')).toContain('audiência')
+    expect(avisoTipoDivergente('tarefa', 'PERICIA médica', '')).toContain('perícia')
+  })
+  it('não avisa quando o tipo já está certo ou o texto não fala disso', () => {
+    expect(avisoTipoDivergente('audiencia', 'Audiência', '')).toBeNull()
+    expect(avisoTipoDivergente('pericia', 'Perícia', '')).toBeNull()
+    expect(avisoTipoDivergente('tarefa', 'Ligar para o cliente', 'sobre o contrato')).toBeNull()
+  })
+  it('em prazo, só avisa se o título falar (prazo ligado a audiência é comum na descrição)', () => {
+    expect(avisoTipoDivergente('prazo', 'Réplica', 'após a audiência')).toBeNull()
+    expect(avisoTipoDivergente('prazo', 'Audiência UNA', '')).toContain('audiência')
   })
 })
