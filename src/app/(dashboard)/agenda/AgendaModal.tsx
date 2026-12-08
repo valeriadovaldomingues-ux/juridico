@@ -13,7 +13,7 @@ import {
 import type { AgendaTimeEntry, UserRole } from '@/types'
 import AgendaTimeEntriesSection from './components/AgendaTimeEntriesSection'
 import type { AgendaTimeEntryDraft } from '@/lib/agenda-time-entries'
-import { AUDIENCIA_MODALIDADES, AUDIENCIA_TIPOS, ehAudienciaOuPericia, erroProcessoDaAudiencia } from '@/lib/agenda/audiencia'
+import { AUDIENCIA_MODALIDADES, AUDIENCIA_TIPOS, avisoTipoDivergente, ehAudienciaOuPericia, erroProcessoDaAudiencia, opcoesDeResponsavel, responsaveisDaAudiencia, trocarResponsavel } from '@/lib/agenda/audiencia'
 
 interface Props {
   form: AgendaForm
@@ -80,6 +80,15 @@ export default function AgendaModal({
   const hasPrazo = TIPO_TEM_PRAZO.has(form.tipo)
   const ehAudiencia = ehAudienciaOuPericia(form.tipo)
   const erroProcesso = erroProcessoDaAudiencia(form.tipo, form.processo_id)
+  const avisoTipo = avisoTipoDivergente(form.tipo, form.titulo, form.descricao)
+  const responsaveis = responsaveisDaAudiencia(form.responsavel)
+
+  const [equipe, setEquipe] = useState<string[]>([])
+  useEffect(() => {
+    let vivo = true
+    fetchUsuarioOptions('', 20).then(ops => { if (vivo) setEquipe(ops.map(o => o.label)) }).catch(() => {})
+    return () => { vivo = false }
+  }, [])
 
   const inputCls = [
     'w-full rounded-xl border border-[var(--color-border)] bg-white',
@@ -169,6 +178,14 @@ export default function AgendaModal({
                 <option key={k} value={k}>{TIPO_CFG[k].label}</option>
               ))}
             </select>
+            {avisoTipo && (
+              <div role="status" className="mt-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[12px] text-amber-900">
+                {avisoTipo}{' '}
+                <button type="button" className="font-semibold underline" onClick={() => set({ tipo: 'audiencia' })}>
+                  Mudar para Audiência
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Prioridade */}
@@ -276,26 +293,24 @@ export default function AgendaModal({
             {erroProcesso && <p className="mt-1.5 text-[12px] text-red-600">{erroProcesso}</p>}
           </div>
 
-          {/* Responsável (audiência: até 2, guardados juntos como "Nome 1 / Nome 2") */}
-          {form.tipo === 'audiencia' ? (
-            <div className="space-y-2">
-              <label className={labelCls}>Responsáveis pela audiência (até 2)</label>
-              {[0, 1].map(i => {
-                const nomes = (form.responsavel || '').split(' / ').map(n => n.trim()).filter(Boolean)
-                return (
-                  <ResponsavelCombobox
-                    key={i}
-                    value={nomes[i] ?? ''}
-                    placeholder={i === 0 ? 'Responsável principal' : '2º responsável (opcional)'}
-                    onChange={nome => {
-                      const lista = [...nomes]
-                      if (nome) lista[i] = nome
-                      else lista.splice(i, 1)
-                      set({ responsavel: lista.filter(Boolean).filter((n, idx, arr) => arr.indexOf(n) === idx).slice(0, 2).join(' / ') })
-                    }}
-                  />
-                )
-              })}
+          {/* Responsável (audiência: responsável e quem acompanha, guardados juntos como "Nome 1 / Nome 2") */}
+          {ehAudiencia ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {([0, 1] as const).map(i => (
+                <div key={i}>
+                  <label className={labelCls} htmlFor={`responsavel-${i}`}>{i === 0 ? 'Responsável' : 'Quem vai acompanhar'}</label>
+                  <select
+                    id={`responsavel-${i}`}
+                    className={inputCls}
+                    value={responsaveis[i] ?? ''}
+                    disabled={i === 1 && !responsaveis[0]}
+                    onChange={e => set({ responsavel: trocarResponsavel(form.responsavel, i, e.target.value) })}
+                  >
+                    <option value="">{i === 0 ? '— Escolher —' : responsaveis[0] ? '— O próprio responsável —' : '— Escolha antes o responsável —'}</option>
+                    {opcoesDeResponsavel(equipe, responsaveis[i] ?? '').map(n => <option key={n} value={n}>{n}</option>)}
+                  </select>
+                </div>
+              ))}
             </div>
           ) : (
             <div>
