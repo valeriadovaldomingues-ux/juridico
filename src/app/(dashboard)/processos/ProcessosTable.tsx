@@ -5,6 +5,7 @@ import { useState, useRef, useEffect } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { ChevronRight, SlidersHorizontal, X } from 'lucide-react'
 import BuscaComSugestoes from './BuscaComSugestoes'
+import { acaoDoClique } from '@/lib/processos/clique-linha'
 import { guardarLista, marcarAberto, retomarAberto } from '@/lib/processos/ultima-lista'
 
 // ─── Célula de Parte Contrária ────────────────────────────────────────────────
@@ -149,6 +150,20 @@ export default function ProcessosTable({ processos, totalEncerrados = 0 }: { pro
     router.push('/processos')
   }
 
+  function aoClicarNaLinha(e: React.MouseEvent, id: string) {
+    const acao = acaoDoClique({
+      button: e.button, metaKey: e.metaKey, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey,
+      sobreControle: !!(e.target as HTMLElement).closest('a, button'),
+      textoSelecionado: window.getSelection()?.toString() ?? '',
+    })
+    if (acao === 'abrir') {
+      marcarAberto(window.sessionStorage, id)
+      router.push(`/processos/${id}`)
+    } else if (acao === 'nova-aba') {
+      window.open(`/processos/${id}`, '_blank', 'noopener')
+    }
+  }
+
   const hasFilters = titulo || nome || numero || area || status || encerrados
 
   return (
@@ -252,9 +267,15 @@ export default function ProcessosTable({ processos, totalEncerrados = 0 }: { pro
             {processos.map((processo) => {
               const sc = statusConfig[processo.status]
               return (
-                <tr key={processo.id} id={`processo-${processo.id}`} className={`border-b border-[var(--color-border)]/65 last:border-0 hover:bg-[var(--color-petrol-light)]/35 transition-colors ${destaque === processo.id ? 'bg-[var(--color-gold-light)]' : ''}`}>
+                <tr key={processo.id} id={`processo-${processo.id}`} onClick={(e) => aoClicarNaLinha(e, processo.id)} onAuxClick={(e) => aoClicarNaLinha(e, processo.id)} className={`cursor-pointer border-b border-[var(--color-border)]/65 last:border-0 hover:bg-[var(--color-petrol-light)]/35 transition-colors ${destaque === processo.id ? 'bg-[var(--color-gold-light)]' : ''}`}>
                   <td className="px-5 py-3.5">
-                    <p className="text-[13px] font-semibold text-[var(--color-ink)] leading-tight">{processo.titulo}</p>
+                    <Link
+                      href={`/processos/${processo.id}`}
+                      onClick={() => marcarAberto(window.sessionStorage, processo.id)}
+                      className="block text-[13px] font-semibold text-[var(--color-ink)] leading-tight hover:underline"
+                    >
+                      {processo.titulo}
+                    </Link>
                     {processo.numero_processo && (
                       <p className="text-[11px] text-[#a8b3c4] mt-0.5 font-mono">{processo.numero_processo}</p>
                     )}
