@@ -57,6 +57,15 @@ export function trocarResponsavel(atual: string, indice: 0 | 1, nome: string): s
   return [...new Set(nomes.filter(Boolean))].join(' / ')
 }
 
+/**
+ * Nomes da equipe ativa. Usa a função perfis_equipe: a busca na tabela de perfis só mostra o próprio
+ * cadastro para advogado, estagiário, administrativo e comercial.
+ */
+export async function carregarEquipe(banco: { rpc: (nome: string) => PromiseLike<{ data: unknown }> }): Promise<string[]> {
+  const { data } = await banco.rpc('perfis_equipe')
+  return ((data ?? []) as Array<{ nome: string }>).map(p => p.nome).sort((a, b) => a.localeCompare(b, 'pt-BR'))
+}
+
 /** Equipe para a lista de escolha; um nome antigo que não é de usuário continua lá, para não sumir ao salvar. */
 export function opcoesDeResponsavel(equipe: string[], atual: string): string[] {
   return atual && !equipe.includes(atual) ? [atual, ...equipe] : equipe
