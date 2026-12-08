@@ -19,6 +19,8 @@ const AREAS = [
   'Previdenciário', 'Administrativo', 'Família', 'Empresarial', 'Outro',
 ]
 
+const FALTA_TITULO = 'Escreva o título do cartão para poder salvar.'
+
 interface Processo { id: string; titulo: string; numero_processo?: string | null }
 
 interface Props {
@@ -73,7 +75,7 @@ export default function TaskModal({
     const t = tituloRef.current
     if (!t) return
     t.style.height = 'auto'
-    t.style.height = `${t.scrollHeight}px`
+    t.style.height = `${t.scrollHeight + t.offsetHeight - t.clientHeight}px` // soma a borda
   }, [titulo])
 
   // Auto-preenche número do processo ao selecionar processo
@@ -84,7 +86,7 @@ export default function TaskModal({
   }, [status])
 
   async function handleSave() {
-    if (!titulo.trim()) { setErro('Título obrigatório'); return }
+    if (!titulo.trim()) { setErro(FALTA_TITULO); tituloRef.current?.focus(); return }
     setSaving(true)
     setErro('')
     try {
@@ -150,15 +152,26 @@ export default function TaskModal({
           {/* Esquerda: o cartão */}
           <div className="flex flex-col lg:min-h-0">
           <div className="px-5 py-4 space-y-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
-          <textarea
-            ref={tituloRef}
-            value={titulo}
-            rows={1}
-            onChange={e => { setTitulo(e.target.value.replace(/\n/g, ' ')); setErro('') }}
-            placeholder="Título do cartão"
-            aria-label="Título"
-            className="w-full resize-none overflow-hidden rounded-lg border border-transparent bg-transparent px-1 text-[19px] font-bold leading-snug text-[#172b4d] outline-none hover:border-[#e5e7eb] focus:border-[#145A5B] placeholder:text-[#c5cdd8]"
-          />
+          <div>
+            {!isEdit && (
+              <label htmlFor="cartao-titulo" className="block text-[11px] font-semibold text-[#7a8899] uppercase tracking-wide mb-1.5">Título (obrigatório)</label>
+            )}
+            <textarea
+              id="cartao-titulo"
+              ref={tituloRef}
+              value={titulo}
+              rows={1}
+              autoFocus={!isEdit}
+              onChange={e => { setTitulo(e.target.value.replace(/\n/g, ' ')); setErro('') }}
+              placeholder={isEdit ? 'Título do cartão' : 'Ex.: número do processo - cliente x parte - o que fazer'}
+              aria-label={isEdit ? 'Título' : undefined}
+              aria-invalid={erro === FALTA_TITULO}
+              className={isEdit
+                ? 'w-full resize-none overflow-hidden rounded-lg border border-transparent bg-transparent px-1 text-[19px] font-bold leading-snug text-[#172b4d] outline-none hover:border-[#e5e7eb] focus:border-[#145A5B] placeholder:text-[#c5cdd8]'
+                : cn(inputCls, 'resize-none overflow-hidden text-[15px] font-semibold', erro === FALTA_TITULO && 'border-red-400 focus:border-red-500')}
+            />
+            {erro === FALTA_TITULO && <p role="alert" className="mt-1.5 text-[12px] text-red-600">{erro}</p>}
+          </div>
 
           {/* Responsável + Prazo */}
           <div className="grid grid-cols-2 gap-3">
@@ -310,7 +323,7 @@ export default function TaskModal({
             </div>
           )}
 
-          {erro && <p className="text-[12px] text-red-600 bg-red-50 px-3 py-2 rounded-lg">{erro}</p>}
+          {erro && erro !== FALTA_TITULO && <p className="text-[12px] text-red-600 bg-red-50 px-3 py-2 rounded-lg">{erro}</p>}
 
           </div>
 
@@ -321,7 +334,7 @@ export default function TaskModal({
             </button>
             <button
               onClick={handleSave}
-              disabled={saving || !titulo.trim()}
+              disabled={saving}
               className="flex-1 py-2.5 rounded-xl bg-[#0F3D3E] text-white text-[13px] font-semibold hover:bg-[#145A5B] disabled:opacity-40 flex items-center justify-center gap-2"
             >
               {saving && <Loader2 size={13} className="animate-spin" />}
