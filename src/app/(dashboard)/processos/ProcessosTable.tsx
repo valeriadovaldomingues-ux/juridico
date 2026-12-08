@@ -1,9 +1,11 @@
 'use client'
 
 import Link from 'next/link'
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { Search, ChevronRight, SlidersHorizontal, X } from 'lucide-react'
+import { ChevronRight, SlidersHorizontal, X } from 'lucide-react'
+import BuscaComSugestoes from './BuscaComSugestoes'
+import { guardarLista, marcarAberto, retomarAberto } from '@/lib/processos/ultima-lista'
 
 // ─── Célula de Parte Contrária ────────────────────────────────────────────────
 
@@ -115,10 +117,27 @@ export default function ProcessosTable({ processos, totalEncerrados = 0 }: { pro
   const [status, setStatus] = useState(searchParams.get('status') ?? '')
   const [encerrados, setEncerrados] = useState(searchParams.get('encerrados') === '1')
 
-  function applyFilters(verEncerrados: boolean = encerrados) {
+  // Nome escolhido nas sugestões (vem do endereço): a lista mostra só os processos dele.
+  const nome = searchParams.get('nome') ?? ''
+  const consulta = searchParams.toString()
+  const [destaque, setDestaque] = useState<string | null>(null)
+
+  // Guarda esta pesquisa para o "voltar" do processo e, na volta, mostra de novo o processo que foi aberto.
+  useEffect(() => {
+    const aberto = retomarAberto(window.sessionStorage, consulta)
+    guardarLista(window.sessionStorage, consulta)
+    if (!aberto) return
+    setTimeout(() => {
+      setDestaque(aberto)
+      document.getElementById(`processo-${aberto}`)?.scrollIntoView({ block: 'center' })
+    }, 100)
+  }, [consulta])
+
+  function applyFilters(verEncerrados: boolean = encerrados, escolhido: string = titulo ? '' : nome) {
     const params = new URLSearchParams()
     if (verEncerrados) params.set('encerrados', '1')
-    if (titulo) params.set('q', titulo)
+    if (escolhido) params.set('nome', escolhido)
+    else if (titulo) params.set('q', titulo)
     if (numero) params.set('numero', numero)
     if (area)   params.set('area_direito', area)
     if (status) params.set('status', status)
@@ -130,7 +149,7 @@ export default function ProcessosTable({ processos, totalEncerrados = 0 }: { pro
     router.push('/processos')
   }
 
-  const hasFilters = titulo || numero || area || status || encerrados
+  const hasFilters = titulo || nome || numero || area || status || encerrados
 
   return (
     <div className="bg-[var(--color-surface)] rounded-2xl border border-[var(--color-border)] overflow-hidden shadow-[0_12px_36px_rgba(13,34,53,0.05)]">
@@ -139,16 +158,12 @@ export default function ProcessosTable({ processos, totalEncerrados = 0 }: { pro
       <div className="flex items-center gap-3 px-5 py-4 border-b border-[var(--color-border)] bg-[var(--color-surface-warm)]/45 flex-wrap">
         <SlidersHorizontal size={14} className="text-[var(--color-copper)] flex-shrink-0" />
 
-        <div className="relative flex-1 min-w-[220px]">
-          <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#a8b3c4]" />
-          <input
-            value={titulo}
-            onChange={(e) => setTitulo(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && applyFilters()}
-            placeholder="Título, cliente, parte, CPF ou CNPJ…"
-            className="w-full pl-8 pr-3 py-2 text-[13px] bg-white border border-[var(--color-border)] rounded-xl outline-none focus:border-[var(--color-copper)] focus:ring-2 focus:ring-[var(--color-copper)]/10 placeholder:text-[var(--color-ink-3)] text-[var(--color-ink)] transition-all"
-          />
-        </div>
+        <BuscaComSugestoes
+          valor={titulo}
+          onMudar={setTitulo}
+          onPesquisar={() => applyFilters()}
+          onEscolher={(escolhido) => { setTitulo(''); applyFilters(encerrados, escolhido) }}
+        />
 
         <input
           value={numero}
@@ -201,6 +216,19 @@ export default function ProcessosTable({ processos, totalEncerrados = 0 }: { pro
         )}
       </div>
 
+      {nome && (
+        <div className="flex items-center gap-2 px-5 py-2.5 border-b border-[var(--color-border)] text-[13px] text-[var(--color-ink-2)]">
+          <span>Processos de <strong className="font-semibold text-[var(--color-ink)]">{nome}</strong></span>
+          <button
+            onClick={() => applyFilters(encerrados, '')}
+            aria-label="Tirar o filtro por nome"
+            className="rounded-md p-1 text-[var(--color-ink-3)] hover:text-[var(--color-ink)] hover:bg-[var(--color-surface-warm)]"
+          >
+            <X size={13} />
+          </button>
+        </div>
+      )}
+
       {/* Tabela */}
       {processos.length === 0 ? (
         <div className="py-20 text-center bg-[var(--color-surface)]">
@@ -224,7 +252,7 @@ export default function ProcessosTable({ processos, totalEncerrados = 0 }: { pro
             {processos.map((processo) => {
               const sc = statusConfig[processo.status]
               return (
-                <tr key={processo.id} className="border-b border-[var(--color-border)]/65 last:border-0 hover:bg-[var(--color-petrol-light)]/35 transition-colors">
+                <tr key={processo.id} id={`processo-${processo.id}`} className={`border-b border-[var(--color-border)]/65 last:border-0 hover:bg-[var(--color-petrol-light)]/35 transition-colors ${destaque === processo.id ? 'bg-[var(--color-gold-light)]' : ''}`}>
                   <td className="px-5 py-3.5">
                     <p className="text-[13px] font-semibold text-[var(--color-ink)] leading-tight">{processo.titulo}</p>
                     {processo.numero_processo && (
@@ -258,6 +286,7 @@ export default function ProcessosTable({ processos, totalEncerrados = 0 }: { pro
                   <td className="px-4 py-3.5">
                     <Link
                       href={`/processos/${processo.id}`}
+                      onClick={() => marcarAberto(window.sessionStorage, processo.id)}
                       className="w-7 h-7 flex items-center justify-center rounded-lg text-[var(--color-ink-3)] hover:text-[var(--color-petrol)] hover:bg-[var(--color-petrol-light)] transition-all"
                     >
                       <ChevronRight size={14} />
