@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest'
 import { calcularJanelas, extrairProcessos, feriadosNacionais, idPublicacao, normalizarPublicacao, prazoEstimado, segundaDaLista, erroSeguro } from './util'
 import { planejarRegistros, deveInterromper } from './planejar'
 import { consultarProcesso } from './djen'
-import { coberturaCompleta, diasNaDiaria, ehColunaDiaria } from './historico'
 import { comentarioFalha, comentarioRegistro, idsDoMarcador, marcadorPublicacoes, tituloRegistro } from './cartao'
 
 const CNJ_A = '5001234-56.2026.8.13.0024'
@@ -135,59 +134,21 @@ describe('consultarProcesso', () => {
 })
 
 describe('textos dos registros', () => {
-  const base = { cnj: CNJ_A, semanaAnterior: { inicio: '2026-11-30', fim: '2026-12-06' }, diasUteisPrazo: 5, geradoEm: new Date('2026-12-07T11:00:00Z'), verificacaoCompleta: true }
+  const base = { cnj: CNJ_A, diasUteisPrazo: 5, geradoEm: new Date('2026-12-07T11:00:00Z'), verificacaoCompleta: true }
+  const naDiaria = { publicacao: '2026-12-04', entrada: '2026-12-04', colunaAtual: 'Tuane', referencia: 'cartão X' }
   it('título avisa direto no rosto quando já passou pela diária', () => {
-    const t = tituloRegistro({ ...base, publicacoes: [pub('1', '2026-12-04')], passagens: [{ dias: ['2026-12-02'], colunaAtual: 'Tuane', referencia: 'cartão X', fonte: 'pedv' }] })
-    expect(t).toMatch(/^⚠️ JÁ PASSOU NA DIÁRIA EM 02\/12 \| ATUAL: Tuane \| .* \| PUBLICAÇÃO DJEN 04\/12$/)
-  })
-  it('título diz quando NÃO localizou na diária', () => {
-    const t = tituloRegistro({ ...base, publicacoes: [pub('1', '2026-12-04')], passagens: [] })
-    expect(t).toMatch(/^🆕 NÃO LOCALIZADO NA DIÁRIA \(30\/11-06\/12\)/)
+    const t = tituloRegistro({ ...base, publicacoes: [pub('1', '2026-12-04')], passagens: [naDiaria] })
+    expect(t).toMatch(/^⚠️ JÁ PASSOU NA DIÁRIA EM 04\/12 \| ATUAL: Tuane \| .* \| PUBLICAÇÃO DJEN 04\/12$/)
   })
   it('comentário traz link, prazo estimado com ressalva e mantém o registro mesmo com passagem pela diária', () => {
-    const c = comentarioRegistro({ ...base, publicacoes: [pub('1', '2026-12-04'), pub('2', '2026-12-05')], passagens: [{ dias: ['2026-12-02'], colunaAtual: 'Tuane', referencia: 'cartão X', fonte: 'pedv' }] })
+    const c = comentarioRegistro({ ...base, publicacoes: [pub('1', '2026-12-04'), pub('2', '2026-12-05')], passagens: [naDiaria] })
     expect(c).toContain('https://x/1'); expect(c).toContain('11/12/2026'); expect(c).toContain('conferida por uma pessoa')
     expect(c).toContain('Publicação 2'); expect(c).toContain('Mesmo com a passagem anterior')
-  })
-  it('sem cobertura completa do registro, o título NÃO afirma "não localizado"', () => {
-    const t = tituloRegistro({ ...base, verificacaoCompleta: false, publicacoes: [pub('1', '2026-12-04')], passagens: [] })
-    expect(t).toMatch(/^❔ SEM CONFIRMAÇÃO NA DIÁRIA/)
-    const c = comentarioRegistro({ ...base, verificacaoCompleta: false, registroDesde: '2026-12-04', publicacoes: [pub('1', '2026-12-04')], passagens: [] })
-    expect(c).toContain('Não foi possível confirmar'); expect(c).toContain('04/12/2026')
   })
   it('alerta de falha diz que inconclusivo não é ausência', () => {
     expect(comentarioFalha({ cnj: CNJ_A, erro: 'HTTP 500', tentativas: 5, dataLista: '2026-12-07', geradoEm: new Date() })).toContain('Consulta inconclusiva não significa ausência de publicação')
   })
   it('marcador de publicações é lido de volta', () => {
     expect(idsDoMarcador(`texto\n${marcadorPublicacoes(['djen:2', 'djen:1'])}\nfim`)).toEqual(['djen:1', 'djen:2'])
-  })
-})
-
-describe('histórico da diária', () => {
-  const semana = { inicio: '2026-11-30', fim: '2026-12-06' }
-  it('reconhece as colunas da diária', () => {
-    expect(ehColunaDiaria('PLANILHA DIÁRIA')).toBe(true)
-    expect(ehColunaDiaria('Pesquisa automática DJEN (Planilha diária)')).toBe(true)
-    expect(ehColunaDiaria('PLANILHA SEMANAL')).toBe(false)
-  })
-  it('conta os dias entre entrar e sair da diária, recortados na semana', () => {
-    const dias = diasNaDiaria([
-      { lista_nome: 'PLANILHA DIÁRIA', arquivado: false, em: '2026-11-25T15:00:00Z' },
-      { lista_nome: 'Tuane', arquivado: false, em: '2026-12-02T15:00:00Z' },
-    ], semana)
-    expect(dias).toEqual(['2026-11-30', '2026-12-01', '2026-12-02'])
-  })
-  it('arquivar tira o cartão da diária; cartão ainda na diária vai até a semana acabar', () => {
-    expect(diasNaDiaria([{ lista_nome: 'PLANILHA DIÁRIA', arquivado: false, em: '2026-12-03T15:00:00Z' }, { lista_nome: 'PLANILHA DIÁRIA', arquivado: true, em: '2026-12-04T15:00:00Z' }], semana)).toEqual(['2026-12-03', '2026-12-04'])
-    expect(diasNaDiaria([{ lista_nome: 'PLANILHA DIÁRIA', arquivado: false, em: '2026-12-05T15:00:00Z' }], semana, new Date('2026-12-20T12:00:00Z'))).toEqual(['2026-12-05', '2026-12-06'])
-  })
-  it('fora da diária ou fora da semana não conta', () => {
-    expect(diasNaDiaria([{ lista_nome: 'Tuane', arquivado: false, em: '2026-12-01T15:00:00Z' }], semana)).toEqual([])
-    expect(diasNaDiaria([{ lista_nome: 'PLANILHA DIÁRIA', arquivado: false, em: '2026-10-01T15:00:00Z' }, { lista_nome: 'Tuane', arquivado: false, em: '2026-10-05T15:00:00Z' }], semana)).toEqual([])
-  })
-  it('cobertura só é completa se o registro começou antes da semana', () => {
-    expect(coberturaCompleta('2026-11-20T12:00:00Z', semana)).toBe(true)
-    expect(coberturaCompleta('2026-12-04T12:00:00Z', semana)).toBe(false)
-    expect(coberturaCompleta(null, semana)).toBe(false)
   })
 })

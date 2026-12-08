@@ -1,45 +1,60 @@
 // Texto dos registros da PLANILHA SEMANAL (título visível no "rosto" do cartão + comentário completo).
 // Puro: recebe dados prontos e devolve texto. Nada aqui consulta rede, banco ou credenciais.
 
-import { formatarDataBr, formatarDiaMes, prazoEstimado, type PublicacaoDJEN } from './util'
+import { formatarDataBr, formatarDiaMes, prazoEstimado, somarDias, type PublicacaoDJEN } from './util'
 
-/** Onde este processo já esteve na PLANILHA DIÁRIA (informativo: o registro semanal sai de qualquer forma). */
+/** Um cartão da PLANILHA DIÁRIA deste processo (informativo: o registro semanal sai de qualquer forma). */
 export interface PassagemDiaria {
-  /** dias (AAAA-MM-DD) em que ficou na diária dentro da semana anterior */
-  dias: string[]
+  /** data de disponibilização que o cartão tratou (AAAA-MM-DD); null = o cartão não diz */
+  publicacao: string | null
+  /** dia em que o cartão entrou na diária */
+  entrada: string
   /** coluna em que está agora */
   colunaAtual: string
-  /** identificação do cartão anterior no Kanban do PEDV */
+  /** identificação do cartão anterior */
   referencia: string
-  fonte: 'pedv'
-  /** data inferida da criação do cartão (sem registro exato de movimentação) */
-  aproximada?: boolean
 }
 
 export interface DadosRegistro {
   cnj: string
   publicacoes: PublicacaoDJEN[]
   passagens: PassagemDiaria[]
-  semanaAnterior: { inicio: string; fim: string }
   diasUteisPrazo: number
   geradoEm: Date
-  /** o registro de movimentações do Kanban cobre a semana anterior inteira (só então "não localizado" é afirmação) */
+  /** todo o histórico foi lido (só então "não localizado" é afirmação) */
   verificacaoCompleta: boolean
-  /** dia (AAAA-MM-DD) em que o registro de movimentações começou */
-  registroDesde?: string | null
 }
 
 const unicos = <T,>(xs: T[]) => [...new Set(xs)]
+const DIAS_PARA_CONFERIR = 7
 
-export function tituloRegistro(d: Pick<DadosRegistro, 'cnj' | 'publicacoes' | 'passagens' | 'semanaAnterior' | 'verificacaoCompleta'>): string {
-  const ultima = d.publicacoes[d.publicacoes.length - 1]
-  const dataPub = formatarDiaMes(ultima.data)
-  const extra = d.publicacoes.length > 1 ? ` (+${d.publicacoes.length - 1})` : ''
-  const t = d.passagens.length
-    ? `⚠️ JÁ PASSOU NA DIÁRIA EM ${unicos(d.passagens.flatMap(p => p.dias.map(formatarDiaMes))).join(', ')} | ATUAL: ${unicos(d.passagens.map(p => p.colunaAtual)).join(', ')} | ${d.cnj} | PUBLICAÇÃO DJEN ${dataPub}${extra}`
-    : !d.verificacaoCompleta
-      ? `❔ SEM CONFIRMAÇÃO NA DIÁRIA | ${d.cnj} | PUBLICAÇÃO DJEN ${dataPub}${extra} | ${ultima.orgao}`
-      : `🆕 NÃO LOCALIZADO NA DIÁRIA (${formatarDiaMes(d.semanaAnterior.inicio)}-${formatarDiaMes(d.semanaAnterior.fim)}) | ${d.cnj} | PUBLICAÇÃO DJEN ${dataPub}${extra} | ${ultima.orgao}`
+type Situacao = { data: string; tipo: 'passou' | 'conferir' | 'nao' | 'desconhecida'; cartoes: PassagemDiaria[] }
+
+/** Para cada data de publicação: há cartão da diária dessa data? Cartão sem data aberto logo depois só levanta dúvida. */
+function situacoes(d: Pick<DadosRegistro, 'publicacoes' | 'passagens' | 'verificacaoCompleta'>): Situacao[] {
+  return unicos(d.publicacoes.map(p => p.data)).sort().map(data => {
+    const exatos = d.passagens.filter(p => p.publicacao === data)
+    if (exatos.length) return { data, tipo: 'passou', cartoes: exatos }
+    const limite = somarDias(data, DIAS_PARA_CONFERIR)
+    const semData = d.passagens.filter(p => !p.publicacao && p.entrada >= data && p.entrada <= limite)
+    if (semData.length) return { data, tipo: 'conferir', cartoes: semData }
+    return { data, tipo: d.verificacaoCompleta ? 'nao' : 'desconhecida', cartoes: [] }
+  })
+}
+
+export function tituloRegistro(d: Pick<DadosRegistro, 'cnj' | 'publicacoes' | 'passagens' | 'verificacaoCompleta'>): string {
+  const todas = situacoes(d)
+  const orgao = d.publicacoes[d.publicacoes.length - 1].orgao
+  const datas = (xs: Situacao[]) => xs.map(x => formatarDiaMes(x.data)).join(', ')
+  const faltando = todas.filter(x => x.tipo === 'nao')
+  const duvida = todas.filter(x => x.tipo === 'conferir' || x.tipo === 'desconhecida')
+  let t: string
+  if (faltando.length) t = `🆕 NÃO LOCALIZADO NA DIÁRIA | ${d.cnj} | PUBLICAÇÃO DJEN ${datas(faltando)} | ${orgao}`
+  else if (duvida.length) t = `❔ SEM CONFIRMAÇÃO NA DIÁRIA | ${d.cnj} | PUBLICAÇÃO DJEN ${datas(duvida)} | ${orgao}`
+  else {
+    const cartoes = todas.flatMap(x => x.cartoes)
+    t = `⚠️ JÁ PASSOU NA DIÁRIA EM ${unicos(cartoes.map(c => c.entrada)).sort().map(formatarDiaMes).join(', ')} | ATUAL: ${unicos(cartoes.map(c => c.colunaAtual)).join(', ')} | ${d.cnj} | PUBLICAÇÃO DJEN ${datas(todas)}`
+  }
   return t.slice(0, 500)
 }
 
@@ -64,19 +79,17 @@ export function comentarioRegistro(d: DadosRegistro): string {
       `**Documento no DJEN:** ${p.link}`,
     )
   })
-  L.push('', '**Providência sugerida:** não identificada automaticamente — revisar manualmente.', '**Google Agenda:** nenhum evento foi criado nesta etapa.', '', '🔎 **VERIFICAÇÃO NA PLANILHA DIÁRIA**')
-  if (d.passagens.length) {
-    L.push(`Foi localizado registro anterior deste processo (registros do Kanban do PEDV; as datas de entrada são aproximadas):`)
-    d.passagens.forEach((p, i) => {
-      if (d.passagens.length > 1) L.push('', `**Registro ${i + 1}:**`)
-      L.push(`- Esteve na **PLANILHA DIÁRIA** em: **${p.dias.map(formatarDataBr).join(', ')}**.`, `- Coluna atual do registro anterior: **${p.colunaAtual}**.`, `- Registro anterior: ${p.referencia}${p.aproximada ? ' (data aproximada pela criação do cartão)' : ''}`)
-    })
-    L.push('', '⚠️ **Mesmo com a passagem anterior pela diária, este registro foi mantido na PLANILHA SEMANAL para informar a publicação encontrada nesta consulta.**')
-  } else {
-    L.push(d.verificacaoCompleta
-      ? `Não foi localizada passagem deste processo pela **PLANILHA DIÁRIA** entre **${formatarDataBr(d.semanaAnterior.inicio)} e ${formatarDataBr(d.semanaAnterior.fim)}**, considerando o registro de movimentações do Kanban.`
-      : `⚠️ **Não foi possível confirmar** se este processo passou pela **PLANILHA DIÁRIA** entre ${formatarDataBr(d.semanaAnterior.inicio)} e ${formatarDataBr(d.semanaAnterior.fim)}: o registro exato de movimentações do Kanban só começou${d.registroDesde ? ` em ${formatarDataBr(d.registroDesde)}` : ' depois dessa semana'} e, antes disso, só há aproximação pela data de criação dos cartões. Conferir manualmente.`)
+  L.push('', '**Providência sugerida:** não identificada automaticamente — revisar manualmente.', '**Google Agenda:** nenhum evento foi criado nesta etapa.', '', '🔎 **VERIFICAÇÃO NA PLANILHA DIÁRIA** (mesmo processo e mesma data de publicação)')
+  const todas = situacoes(d)
+  const descrever = (c: PassagemDiaria) => `  - entrou em **${formatarDataBr(c.entrada)}**, hoje em **${c.colunaAtual}**: ${c.referencia}`
+  for (const s of todas) {
+    const quando = `- Publicação de ${formatarDataBr(s.data)}:`
+    if (s.tipo === 'passou') L.push(`${quando} **passou pela diária**.`, ...s.cartoes.map(descrever))
+    else if (s.tipo === 'conferir') L.push(`${quando} **conferir** — há cartão deste processo, aberto depois da publicação e sem data de publicação (pode ser o da diária, renomeado).`, ...s.cartoes.map(descrever))
+    else if (s.tipo === 'nao') L.push(`${quando} **não localizada** na diária.`)
+    else L.push(`${quando} **não foi possível confirmar** (parte do histórico não pôde ser lida). Conferir manualmente.`)
   }
+  if (todas.some(s => s.tipo === 'passou')) L.push('', '⚠️ **Mesmo com a passagem anterior pela diária, este registro foi mantido na PLANILHA SEMANAL para informar a publicação encontrada nesta consulta.**')
   L.push('', `_Gerado automaticamente em ${d.geradoEm.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' })}._`)
   return L.join('\n')
 }

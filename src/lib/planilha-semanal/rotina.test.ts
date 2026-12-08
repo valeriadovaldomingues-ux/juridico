@@ -52,7 +52,7 @@ function destinoFake(existentes: Array<{ descricao: string; referencia: string }
   const criados: Array<{ titulo: string; marcador: string; comentario: string }> = []
   const d: Destino = {
     nome: 'pedv',
-    historico: async () => ({ porCnj: new Map(), avisos: [], inicioRegistro: '2026-11-01T12:00:00Z' }),
+    historico: async () => ({ porCnj: new Map(), avisos: [], completo: true }),
     existentes: async () => [...existentes, ...criados.map((c, i) => ({ descricao: c.marcador, referencia: `card${i}` }))],
     criar: vi.fn(async r => { criados.push(r); return { referencia: `card${criados.length}` } }),
   }
@@ -90,6 +90,15 @@ describe('executarPasso', () => {
     expect(t.planilha_semanal_publicacoes.find(p => p.publicacao_id === 'djen:old')!.situacao).toBe('marco_inicial')
     const de_novo = await executarPasso(db, base({ destino: d, consultar: consultaPadrao }))
     expect(de_novo.status).toBe('concluida'); expect(criados).toHaveLength(2)
+  })
+
+  it('pede o histórico desde a publicação mais antiga e, se ele vier incompleto, não afirma "não localizado"', async () => {
+    const { db } = bancoFake(); const { d, criados } = destinoFake()
+    const historico = vi.fn(async () => ({ porCnj: new Map(), avisos: ['Arquivados do Trello não lidos'], completo: false }))
+    const r = await executarPasso(db, base({ destino: { ...d, historico }, consultar: consultaPadrao }))
+    expect(historico).toHaveBeenCalledWith(expect.arrayContaining([CNJ_A, CNJ_B]), '2026-12-01')
+    expect(r.resumo!.avisos).toContain('Arquivados do Trello não lidos')
+    expect(criados.every(c => c.titulo.startsWith('❔'))).toBe(true)
   })
 
   it('semana seguinte: publicação já tratada não repete; publicação nova do mesmo processo gera novo registro', async () => {
