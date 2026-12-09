@@ -10,10 +10,11 @@ import {
 import { cn } from '@/lib/utils'
 import CsvJuridicoImporter from './CsvJuridicoImporter'
 import AndamentosEasyJurImporter from './AndamentosEasyJurImporter'
+import PessoasEasyJurImporter from './PessoasEasyJurImporter'
 
 // ─── Tipos ───────────────────────────────────────────────────────────────────
 
-type TipoImportacao = 'clientes' | 'processos' | 'partes_contrarias' | 'csv_juridico' | 'andamentos_easyjur'
+type TipoImportacao = 'clientes' | 'processos' | 'partes_contrarias' | 'csv_juridico' | 'andamentos_easyjur' | 'pessoas_easyjur'
 type RowStatus = 'ok' | 'erro' | 'aviso' | 'duplicado'
 
 interface ParteContrariaRow {
@@ -789,6 +790,13 @@ export default function ImportadorPage() {
             desc="CSV exportado do EasyJur (só sócios)"
             onClick={() => setTipo('andamentos_easyjur')}
           />
+          <TipoCard
+            ativo={tipo === 'pessoas_easyjur'}
+            icon={<Users size={18} />}
+            label="Pessoas do EasyJur"
+            desc="CSV de pessoas exportado do EasyJur (só sócios)"
+            onClick={() => setTipo('pessoas_easyjur')}
+          />
         </div>
       )}
 
@@ -802,8 +810,13 @@ export default function ImportadorPage() {
         <AndamentosEasyJurImporter />
       )}
 
+      {/* Pessoas do EasyJur: fluxo próprio (simula antes de gravar) */}
+      {tipo === 'pessoas_easyjur' && etapa === 'upload' && (
+        <PessoasEasyJurImporter />
+      )}
+
       {/* Upload */}
-      {etapa === 'upload' && tipo !== 'csv_juridico' && tipo !== 'andamentos_easyjur' && (
+      {etapa === 'upload' && tipo !== 'csv_juridico' && tipo !== 'andamentos_easyjur' && tipo !== 'pessoas_easyjur' && (
         <div
           onDragOver={(e) => { e.preventDefault(); setDragging(true) }}
           onDragLeave={() => setDragging(false)}
@@ -840,7 +853,7 @@ export default function ImportadorPage() {
       )}
 
       {/* Referência de colunas */}
-      {etapa === 'upload' && tipo !== 'csv_juridico' && tipo !== 'andamentos_easyjur' && (
+      {etapa === 'upload' && tipo !== 'csv_juridico' && tipo !== 'andamentos_easyjur' && tipo !== 'pessoas_easyjur' && (
         <div className="bg-white rounded-lg border border-[#e5e7eb] p-5">
           <p className="text-xs font-semibold text-[#9ca3af] uppercase tracking-wider mb-3">
             Colunas esperadas — {tipo === 'clientes' ? 'Clientes' : 'Processos'}
