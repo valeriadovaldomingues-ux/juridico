@@ -4,6 +4,8 @@ import {
   ANDAMENTO_ORIGEM_LABELS,
   ANDAMENTO_TIPO_LABELS,
   buildAndamentosAuroraContext,
+  formatarDataAndamento,
+  textoDoAndamento,
   normalizeAndamentoOrigem,
   normalizeAndamentoTipo,
   podeEditarAndamento,
@@ -72,5 +74,25 @@ describe('andamentoTipoPermitidoParaRole', () => {
     for (const role of ['comercial', 'cliente'] as const) {
       expect(andamentoTipoPermitidoParaRole(role, 'observacao')).toBe(false)
     }
+  })
+})
+
+describe('exibição de andamentos importados do EasyJur', () => {
+  it('andamento importado guarda só o dia (meia-noite UTC): mostra o dia certo, sem hora', () => {
+    expect(formatarDataAndamento({ data_andamento: '2026-03-10T00:00:00+00:00', origem: 'importacao' })).toBe('10/03/2026')
+  })
+
+  it('andamento lançado pela equipe mostra data e hora no horário de Brasília', () => {
+    expect(formatarDataAndamento({ data_andamento: '2026-06-01T13:15:00Z', origem: 'manual' })).toBe('01/06/2026 10:15')
+  })
+
+  it('texto do EasyJur com entidade HTML é mostrado legível; texto comum fica igual', () => {
+    expect(textoDoAndamento('N&AtildeO houve &sect 4&ordm')).toBe('NÃO houve § 4º')
+    expect(textoDoAndamento('Texto normal & simples')).toBe('Texto normal & simples')
+    expect(textoDoAndamento(null)).toBe('')
+  })
+
+  it('rótulo da origem importação', () => {
+    expect(ANDAMENTO_ORIGEM_LABELS.importacao).toBe('Importação')
   })
 })

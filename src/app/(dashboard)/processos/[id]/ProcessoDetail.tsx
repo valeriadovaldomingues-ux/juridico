@@ -17,7 +17,7 @@ import EmailAtaModal from './EmailAtaModal'
 import EmailClienteModal from './EmailClienteModal'
 import HorasTab from './HorasTab'
 import RegistrarHorasModal from '@/components/horas/RegistrarHorasModal'
-import { formatDate, formatCurrency } from '@/lib/utils'
+import { formatDate, formatCurrency, cn } from '@/lib/utils'
 import { createClient } from '@/lib/supabase/client'
 import type { Cliente } from '@/types'
 import SearchableCombobox, { type SearchableComboboxOption } from '@/components/ui/SearchableCombobox'
@@ -32,6 +32,8 @@ import {
   podeEditarAndamento,
   buildAndamentosAuroraContext,
   normalizeAndamentoOrigem,
+  formatarDataAndamento,
+  textoDoAndamento,
   normalizeAndamentoTipo,
 } from '@/lib/processos/andamentos'
 import { canViewRelatorio } from '@/lib/relatorios-inteligentes/permissions'
@@ -1076,13 +1078,15 @@ function AndamentosTab({
   const [filtroTipo, setFiltroTipo] = useState<'todos' | AndamentoTipo>('todos')
   const [filtroOrigem, setFiltroOrigem] = useState<'todos' | AndamentoOrigem>('todos')
   const [busca, setBusca] = useState('')
+  const [maisAntigoPrimeiro, setMaisAntigoPrimeiro] = useState(false)
   const [periodoInicio, setPeriodoInicio] = useState('')
   const [periodoFim, setPeriodoFim] = useState('')
   const [responsavelOption, setResponsavelOption] = useState<SearchableComboboxOption | null>(null)
 
   const andamentosOrdenados = useMemo(() => {
-    return [...andamentos].sort((a, b) => new Date(b.data_andamento).getTime() - new Date(a.data_andamento).getTime())
-  }, [andamentos])
+    const sentido = maisAntigoPrimeiro ? -1 : 1
+    return [...andamentos].sort((a, b) => sentido * (new Date(b.data_andamento).getTime() - new Date(a.data_andamento).getTime()))
+  }, [andamentos, maisAntigoPrimeiro])
 
   const andamentosFiltrados = useMemo(() => {
     return andamentosOrdenados.filter(andamento => {
@@ -1596,7 +1600,16 @@ function AndamentosTab({
       <div className="rounded-xl border border-[#e5e7eb] bg-white overflow-hidden">
         <div className="flex items-center justify-between px-4 py-3 border-b border-[#f3f4f6]">
           <p className="text-[12px] font-semibold text-[#1a1d23]">Andamentos</p>
-          <span className="text-[11px] text-[#9ca3af]">{andamentosFiltrados.length} registro{andamentosFiltrados.length !== 1 ? 's' : ''}</span>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setMaisAntigoPrimeiro(v => !v)}
+              className="text-[11px] font-medium text-[#1D5F60] hover:underline"
+            >
+              {maisAntigoPrimeiro ? 'Mais antigos primeiro' : 'Mais recentes primeiro'} (inverter)
+            </button>
+            <span className="text-[11px] text-[#9ca3af]">{andamentosFiltrados.length} registro{andamentosFiltrados.length !== 1 ? 's' : ''}</span>
+          </div>
         </div>
 
         {andamentosFiltrados.length === 0 ? (
@@ -1617,17 +1630,25 @@ function AndamentosTab({
                         {ANDAMENTO_ORIGEM_LABELS[andamento.origem] ?? andamento.origem}
                       </span>
                       <span className="text-[11px] text-[#9ca3af]">
-                        {formatDateTime(andamento.data_andamento)}
+                        {formatarDataAndamento(andamento)}
                       </span>
+                      {andamento.easyjur_status_leitura && (
+                        <span className={cn('inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-medium', andamento.easyjur_status_leitura === 'LIDO' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700')}>
+                          {andamento.easyjur_status_leitura === 'LIDO' ? 'Lido' : 'Pendente de leitura'}
+                        </span>
+                      )}
                     </div>
-                    <h4 className="mt-2 text-sm font-semibold text-[#1a1d23]">{andamento.titulo}</h4>
+                    <h4 className="mt-2 text-sm font-semibold text-[#1a1d23]">{textoDoAndamento(andamento.titulo)}</h4>
                     {andamento.descricao && (
                       <p className="mt-1 text-[12px] leading-relaxed text-[#4b5563] whitespace-pre-line">
-                        {andamento.descricao}
+                        {textoDoAndamento(andamento.descricao)}
                       </p>
                     )}
                     <div className="mt-3 flex flex-wrap gap-3 text-[11px] text-[#9ca3af]">
-                      <span>Responsável: {andamento.responsavel?.nome ?? '—'}</span>
+                      <span>Responsável: {andamento.responsavel?.nome ?? andamento.easyjur_responsavel ?? '—'}</span>
+                      {andamento.easyjur_lido_em && (
+                        <span>Lido em {new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeZone: 'UTC' }).format(new Date(andamento.easyjur_lido_em))}</span>
+                      )}
                       <span>Criado por: {andamento.criado_por_profile?.nome ?? '—'}</span>
                       <span>Criação: {formatDateTime(andamento.created_at)}</span>
                       {new Date(andamento.updated_at).getTime() - new Date(andamento.created_at).getTime() > 60_000 && (

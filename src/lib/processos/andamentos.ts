@@ -1,3 +1,4 @@
+import { decodificarEntidades } from '@/lib/importacao/easyjur-andamentos'
 import type { AndamentoOrigem, AndamentoTipo, ProcessoAndamento, UserRole } from '@/types'
 
 export const ANDAMENTO_ORIGENS: AndamentoOrigem[] = ['manual', 'tribunal', 'publicacao', 'sistema', 'aurora']
@@ -22,6 +23,7 @@ export const ANDAMENTO_ORIGEM_LABELS: Record<AndamentoOrigem, string> = {
   publicacao: 'Publicação',
   sistema: 'Sistema',
   aurora: 'Aurora',
+  importacao: 'Importação',
 }
 
 export const ANDAMENTO_TIPO_LABELS: Record<AndamentoTipo, string> = {
@@ -100,4 +102,24 @@ export function buildAndamentosAuroraContext(andamentos: ProcessoAndamento[]) {
  */
 export function podeEditarAndamento(role: UserRole, _andamento?: { tipo: string }, _novoTipo?: string) {
   return role === 'socio' || role === 'advogado' || role === 'gerente' || role === 'estagiario'
+}
+
+/**
+ * Data do andamento para exibir. Os importados guardam só o dia (meia-noite UTC): mostrar a hora
+ * em Brasília apontaria o dia anterior, então eles aparecem só com o dia, em UTC.
+ */
+export function formatarDataAndamento(andamento: { data_andamento: string; origem: AndamentoOrigem }) {
+  const date = new Date(andamento.data_andamento)
+  if (Number.isNaN(date.getTime())) return '—'
+  if (andamento.origem === 'importacao') {
+    return new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeZone: 'UTC' }).format(date)
+  }
+  return new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Sao_Paulo' })
+    .format(date)
+    .replace(',', '')
+}
+
+/** Texto para exibir: entende as entidades HTML do EasyJur (ex.: N&AtildeO). O texto gravado não muda. */
+export function textoDoAndamento(texto: string | null | undefined) {
+  return texto ? decodificarEntidades(texto) : ''
 }
