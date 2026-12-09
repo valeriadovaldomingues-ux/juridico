@@ -6,7 +6,7 @@ import {
   PointerSensor, useSensor, useSensors, pointerWithin, type CollisionDetection,
 } from '@dnd-kit/core'
 import { aoSoltar, colunaConcluidos, colunaNaTela, listaDeConcluidos, separarConcluidos } from '@/lib/kanban/concluidos'
-import { EyeOff, Plus, RefreshCw, Search, X } from 'lucide-react'
+import { CheckSquare, EyeOff, Plus, RefreshCw, Search, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { podeAtualizarDoTrello } from '@/lib/auth/acesso-por-usuario'
 import {
@@ -26,6 +26,7 @@ import {
 } from '@/lib/kanban.service'
 import { aplicarOrdens, calcularOrdens } from '@/lib/kanban/mover'
 import { entraNoQuadroEscritorio } from '@/lib/kanban/quadro'
+import { destinosDeMover, planejarMoverVarios } from '@/lib/kanban/mover-varios'
 import { colunaDoDestino, listasParaNovoCartao, mudancaAoMover } from '@/lib/kanban/destino-cartao'
 import PersonalBoard from './PersonalBoard'
 import QuadroColuna from './QuadroColuna'
@@ -126,6 +127,12 @@ export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
   // "Ordenar por" (como no Trello): escolha de quem está olhando, guardada no navegador.
   const [ordenacao, setOrdenacao] = useState<PreferenciaOrdenacao>(PREFERENCIA_VAZIA)
   const [avisoOrdem, setAvisoOrdem] = useState('')
+
+  // Selecionar vários cartões para mover de uma vez (quadro do escritório)
+  const [selecionando, setSelecionando] = useState(false)
+  const [marcados,     setMarcados]     = useState<Set<string>>(new Set())
+  const [destinoLote,  setDestinoLote]  = useState('')
+  const [movendoLote,  setMovendoLote]  = useState(false)
   useEffect(() => { setOrdenacao(lerPreferencia('office')) }, [])
   const salvarOrdenacao = useCallback((p: PreferenciaOrdenacao) => {
     setOrdenacao(p); setAvisoOrdem(''); gravarPreferencia('office', p)
@@ -151,7 +158,7 @@ export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
   // não troca o quadro por "Carregando…" e é descartada se alguém estiver editando ou arrastando um cartão.
   const cargaRef = useRef(0)
   const emEdicaoRef = useRef(false)
-  emEdicaoRef.current = modalTask !== undefined || activeTask !== null
+  emEdicaoRef.current = modalTask !== undefined || activeTask !== null || movendoLote
 
   const carregar = useCallback(async (silencioso: boolean) => {
     const minha = ++cargaRef.current
@@ -368,6 +375,54 @@ export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
       : t))
   }, [])
 
+  // ── Seleção de vários cartões ───────────────────────────────────────────────
+
+  const alternarMarcado = useCallback((id: string) => {
+    setMarcados(prev => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n })
+  }, [])
+
+  const marcarVarios = useCallback((ids: string[], marcar: boolean) => {
+    setMarcados(prev => { const n = new Set(prev); ids.forEach(id => (marcar ? n.add(id) : n.delete(id))); return n })
+  }, [])
+
+  const sairDaSelecao = useCallback(() => {
+    setSelecionando(false); setMarcados(new Set()); setDestinoLote('')
+  }, [])
+
+  async function moverMarcados(nomeDestino: string) {
+    if (!destinoLote || marcados.size === 0 || movendoLote) return
+    const selecionados = tasks.filter(t => marcados.has(t.id)).sort(compararTarefas)
+    const plano = planejarMoverVarios(selecionados, destinoLote, listasMapeadas, tasks)
+    if (plano.length === 0) { setAvisoOrdem(''); setAvisoCriado('Os cartões marcados já estão nessa coluna.'); return }
+
+    setAvisoOrdem(''); setAvisoCriado('')
+    setMovendoLote(true)
+    const camposPorId = new Map(plano.map(m => [m.id, m.campos]))
+    setTasks(prev => prev.map(t => (camposPorId.has(t.id) ? { ...t, ...camposPorId.get(t.id) } : t)))
+
+    // Em grupos de 5, para não sobrecarregar o servidor quando são muitos cartões.
+    let falhas = 0
+    for (let i = 0; i < plano.length; i += 5) {
+      const respostas = await Promise.all(plano.slice(i, i + 5).map(m =>
+        fetch(`/api/kanban-tasks/${m.id}`, {
+          method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(m.corpo),
+        }).then(r => r.ok).catch(() => false),
+      ))
+      falhas += respostas.filter(ok => !ok).length
+    }
+    setMovendoLote(false)
+
+    if (falhas > 0) {
+      // Recarrega para mostrar o que de fato foi gravado; os marcados continuam marcados para tentar de novo.
+      getKanbanTasks().then(data => setTasks(doQuadro(view, data as KanbanTask[])))
+      setAvisoOrdem(`Não foi possível mover ${falhas} de ${plano.length} cartões. Os cartões continuam marcados: tente de novo.`)
+      return
+    }
+    const jaEstavam = marcados.size - plano.length
+    setAvisoCriado(`${plano.length} ${plano.length === 1 ? 'cartão movido' : 'cartões movidos'} para ${nomeDestino}.${jaEstavam > 0 ? ` (${jaEstavam} já ${jaEstavam === 1 ? 'estava' : 'estavam'} lá.)` : ''}`)
+    sairDaSelecao()
+  }
+
   // DnD — quadro pessoal (PersonalBoard gerencia internamente, aqui só sync state)
   const handlePersonalDragStart = useCallback((task: KanbanTask) => {
     setActiveTask(task)
@@ -566,6 +621,19 @@ export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
   const colunasOrdenadas = ordenarColunasTrello(colVisiveis, listColsVisiveis, tarefasVisiveis, listasMapeadas)
   const listasAbertas = new Set(listasParaNovoCartao(listasMapeadas).map(l => l.id))
 
+  // Seleção: "todos" vale para o que está nas colunas abertas na tela (não para colunas recolhidas ou ocultas).
+  const destinos = destinosDeMover(officeCols.map(c => c.profile), listasMapeadas)
+  const nomeDoDestino = destinos.find(d => d.valor === destinoLote)?.nome ?? ''
+  const idsNaTela = [
+    ...colunasOrdenadas.flatMap(item => {
+      const id = item.tipo === 'pessoa' ? item.col.profile.id : `__list__${item.col.key}`
+      return recolhidas.includes(id) ? [] : item.col.tasks.map(t => t.id)
+    }),
+    ...(mostrarUnassigned && !recolhidas.includes('__unassigned__') ? unassignedTasks.map(t => t.id) : []),
+  ]
+  const marcadosNaTela = idsNaTela.filter(id => marcados.has(id)).length
+  const selecao = selecionando ? { marcados, onAlternar: alternarMarcado, onAlternarColuna: marcarVarios } : undefined
+
   return (
     <>
       {barraBusca}
@@ -591,6 +659,15 @@ export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
             />
           </div>
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => (selecionando ? sairDaSelecao() : setSelecionando(true))}
+              aria-pressed={selecionando}
+              className={`flex items-center gap-1.5 text-[12px] font-medium px-2.5 py-1.5 rounded-lg border ${selecionando ? 'border-[#0F3D3E] bg-[#0F3D3E] text-white' : 'border-[var(--color-border)] bg-white text-[var(--color-ink-2)] hover:bg-[var(--color-surface-warm)]'}`}
+              title="Marque vários cartões e mova todos de uma vez para outra coluna"
+            >
+              <CheckSquare size={12} /> {selecionando ? 'Sair da seleção' : 'Selecionar cartões'}
+            </button>
             {(atualizadoEm || avisoSync) && (
               <span className={`text-[11px] ${avisoSync ? 'text-red-600' : 'text-[var(--color-ink-3)]'}`}>
                 {avisoSync || `Atualizado às ${atualizadoEm!.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`}
@@ -636,6 +713,55 @@ export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
         </div>
       )}
 
+      {selecionando && (
+        <div className="sticky top-0 z-20 mb-3 flex items-center gap-3 flex-wrap rounded-xl border border-[#0F3D3E]/30 bg-white px-3 py-2.5 shadow-[0_8px_24px_rgba(13,34,53,0.08)]">
+          <span className="text-[13px] font-semibold text-[var(--color-ink)]">
+            {marcados.size === 0 ? 'Nenhum cartão marcado' : `${marcados.size} ${marcados.size === 1 ? 'cartão marcado' : 'cartões marcados'}`}
+          </span>
+          <button
+            type="button"
+            onClick={() => marcarVarios(idsNaTela, marcadosNaTela < idsNaTela.length)}
+            disabled={idsNaTela.length === 0}
+            className="text-[12px] font-medium px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-white hover:bg-[var(--color-surface-warm)] disabled:opacity-50"
+            title="Marca todos os cartões das colunas que estão abertas na tela"
+          >
+            {idsNaTela.length > 0 && marcadosNaTela === idsNaTela.length ? 'Desmarcar todos' : `Selecionar todos (${idsNaTela.length})`}
+          </button>
+          {marcados.size > 0 && (
+            <button type="button" onClick={() => setMarcados(new Set())} className="text-[12px] font-medium text-[var(--color-ink-2)] hover:underline">Limpar seleção</button>
+          )}
+          <span className="ml-auto flex items-center gap-2">
+            <label className="text-[12px] text-[var(--color-ink-2)]" htmlFor="destino-lote">Mover para</label>
+            <select
+              id="destino-lote"
+              value={destinoLote}
+              onChange={e => setDestinoLote(e.target.value)}
+              className="rounded-lg border border-[var(--color-border)] bg-white px-2 py-1.5 text-[12px] text-[var(--color-ink)] max-w-[220px]"
+            >
+              <option value="">Escolha a coluna…</option>
+              {(['pessoas', 'listas', 'outros'] as const).map(grupo => {
+                const itens = destinos.filter(d => d.grupo === grupo)
+                if (itens.length === 0) return null
+                return (
+                  <optgroup key={grupo} label={grupo === 'pessoas' ? 'Pessoas' : grupo === 'listas' ? 'Listas' : 'Outras'}>
+                    {itens.map(d => <option key={d.valor} value={d.valor}>{d.nome}</option>)}
+                  </optgroup>
+                )
+              })}
+            </select>
+            <button
+              type="button"
+              onClick={() => moverMarcados(nomeDoDestino)}
+              disabled={!destinoLote || marcados.size === 0 || movendoLote}
+              className="rounded-lg bg-[#0F3D3E] px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-[#145A5B] disabled:opacity-50"
+            >
+              {movendoLote ? 'Movendo…' : 'Mover'}
+            </button>
+            <button type="button" onClick={sairDaSelecao} className="text-[12px] font-medium text-[var(--color-ink-2)] px-2 py-1.5 hover:underline">Cancelar</button>
+          </span>
+        </div>
+      )}
+
       {avisoOrdem && (
         <div role="status" className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-800">
           {avisoOrdem}
@@ -672,6 +798,7 @@ export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
                 ordenacao={ordenacaoDaColuna(ordenacao, item.col.profile.id)}
                 onOrdenar={v => ordenarColuna(item.col.profile.id, v)}
                 onAdd={() => handleAddTask('a_fazer', item.col.profile.id)}
+                selecao={selecao}
               />
             ) : (
               <QuadroColuna
@@ -690,6 +817,7 @@ export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
                 ordenacao={ordenacaoDaColuna(ordenacao, `__list__${item.col.key}`)}
                 onOrdenar={v => ordenarColuna(`__list__${item.col.key}`, v)}
                 onAdd={listasAbertas.has(item.col.key) ? () => handleAddTask('a_fazer', `__list__${item.col.key}`) : undefined}
+                selecao={selecao}
               />
             ))}
 
@@ -709,6 +837,7 @@ export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
                 ordenacao={ordenacaoDaColuna(ordenacao, '__unassigned__')}
                 onOrdenar={v => ordenarColuna('__unassigned__', v)}
                 onAdd={() => handleAddTask('a_fazer', '')}
+                selecao={selecao}
               />
             )}
           </div>
