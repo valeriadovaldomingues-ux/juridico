@@ -13,6 +13,7 @@ import {
 import type { AgendaTimeEntry, UserRole } from '@/types'
 import AgendaTimeEntriesSection from './components/AgendaTimeEntriesSection'
 import type { AgendaTimeEntryDraft } from '@/lib/agenda-time-entries'
+import { exigeHoras, faltaLancarHoras, lerMinutos } from '@/lib/agenda/horas-obrigatorias'
 import { AUDIENCIA_MODALIDADES, AUDIENCIA_TIPOS, avisoTipoDivergente, carregarEquipe, ehAudienciaOuPericia, erroProcessoDaAudiencia, opcoesDeResponsavel, responsaveisDaAudiencia, trocarResponsavel } from '@/lib/agenda/audiencia'
 
 interface Props {
@@ -82,6 +83,9 @@ export default function AgendaModal({
   const erroProcesso = erroProcessoDaAudiencia(form.tipo, form.processo_id)
   const avisoTipo = avisoTipoDivergente(form.tipo, form.titulo, form.descricao)
   const responsaveis = responsaveisDaAudiencia(form.responsavel)
+  const pedeTempo = !isEdit && exigeHoras(form.tipo)
+  const tempoOk = !pedeTempo || lerMinutos(form.tempo) !== null
+  const horasEmFalta = isEdit && !!agendaItem && faltaLancarHoras({ tipo: form.tipo, status: form.status, time_entries: timeEntries })
 
   const [equipe, setEquipe] = useState<string[]>([])
   useEffect(() => {
@@ -332,6 +336,39 @@ export default function AgendaModal({
           </div>
         </div>
 
+        {pedeTempo && (
+          <div className="px-6 pb-4">
+            <label className={cn(labelCls, !tempoOk && 'text-red-600')}>Tempo gasto *</label>
+            <input
+              className={cn(inputCls, !tempoOk && 'border-red-500 bg-red-50 focus:border-red-500 focus:ring-red-500/20')}
+              placeholder="Ex.: 45, 1h30, 2h"
+              value={form.tempo}
+              onChange={e => set({ tempo: e.target.value })}
+              aria-invalid={!tempoOk}
+              aria-describedby="tempo-ajuda"
+            />
+            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+              {[15, 30, 45, 60, 90, 120].map(min => (
+                <button key={min} type="button" onClick={() => set({ tempo: String(min) })}
+                  className="rounded-full border border-[var(--color-border)] px-2.5 py-0.5 text-[11px] text-[var(--color-ink-2)] hover:bg-[var(--color-surface-warm)]">
+                  {min < 60 ? `${min} min` : `${min / 60}h${min % 60 ? '30' : ''}`}
+                </button>
+              ))}
+            </div>
+            <p id="tempo-ajuda" className={cn('mt-1.5 text-[11px]', tempoOk ? 'text-[var(--color-ink-3)]' : 'font-semibold text-red-600')}>
+              {tempoOk ? 'O tempo vai para as horas do cliente e para o relatório.' : 'Preencha o tempo gasto: sem ele este item não pode ser criado.'}
+            </p>
+          </div>
+        )}
+
+        {horasEmFalta && (
+          <div className="px-6 pb-4">
+            <div role="alert" className="rounded-xl border border-red-300 bg-red-50 px-3.5 py-2.5 text-[12px] font-semibold text-red-700">
+              Falta lançar o tempo gasto neste item. Use “Horas” abaixo para registrar.
+            </div>
+          </div>
+        )}
+
         <div className="px-6 pb-4">
           <AgendaTimeEntriesSection
             agendaItem={agendaItem}
@@ -364,7 +401,7 @@ export default function AgendaModal({
           </button>
           <button
             onClick={onSave}
-            disabled={!form.titulo.trim() || !form.data_inicio || !!erroProcesso || saving}
+            disabled={!form.titulo.trim() || !form.data_inicio || !!erroProcesso || !tempoOk || saving}
             className="flex-1 py-2.5 rounded-xl bg-[var(--color-sidebar)] hover:bg-[var(--color-petrol)] text-white text-[13px] font-semibold transition-colors disabled:opacity-40 disabled:cursor-not-allowed shadow-sm"
           >
             {saving ? 'Salvando…' : isEdit ? 'Salvar' : 'Criar'}
