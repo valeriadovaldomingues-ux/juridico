@@ -25,11 +25,13 @@ interface Props {
   onDelete:         (id: string) => void
   onArchive?:       (id: string) => void  // só aparece em cards concluídos
   onStatusChange?:  (task: KanbanTask, status: KanbanStatus) => void  // mostra o status no card e permite trocá-lo
+  /** Modo "selecionar cartões": o cartão ganha uma caixinha, o clique marca e o arraste fica desligado. */
+  selecao?:         { marcado: boolean; onAlternar: () => void }
 }
 
-export default function KanbanCard({ task, userColor, showResponsavel, onEdit, onDelete, onArchive, onStatusChange }: Props) {
+export default function KanbanCard({ task, userColor, showResponsavel, onEdit, onDelete, onArchive, onStatusChange, selecao }: Props) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
-    useSortable({ id: task.id })
+    useSortable({ id: task.id, disabled: !!selecao })
 
   const style: React.CSSProperties = {
     transform:   CSS.Transform.toString(transform),
@@ -55,9 +57,16 @@ export default function KanbanCard({ task, userColor, showResponsavel, onEdit, o
       style={style}
       {...attributes}
       {...listeners}
+      onClick={selecao ? e => {
+        // botões, o seletor de status e a própria caixinha cuidam de si
+        if ((e.target as HTMLElement).closest('button, select, a, input')) return
+        selecao.onAlternar()
+      } : undefined}
       className={cn(
         'group relative bg-[var(--color-surface)] rounded-xl border border-l-4 select-none',
-        'transition-shadow duration-150 cursor-grab active:cursor-grabbing',
+        'transition-shadow duration-150',
+        selecao ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing',
+        selecao?.marcado && 'ring-2 ring-[var(--color-copper)] bg-[var(--color-surface-warm)]',
         isDragging
           ? 'opacity-40 shadow-xl border-[var(--color-border)]'
           : 'shadow-[0_8px_24px_rgba(13,34,53,0.055)] hover:shadow-[0_14px_34px_rgba(13,34,53,0.09)] border-[var(--color-border)]',
@@ -83,6 +92,15 @@ export default function KanbanCard({ task, userColor, showResponsavel, onEdit, o
 
         {/* Badges superiores */}
         <div className="flex items-center gap-1.5 flex-wrap">
+          {selecao && (
+            <input
+              type="checkbox"
+              checked={selecao.marcado}
+              onChange={selecao.onAlternar}
+              aria-label={`Selecionar o cartão ${task.titulo}`}
+              className="h-4 w-4 rounded border-[var(--color-border)] accent-[#0F3D3E] cursor-pointer"
+            />
+          )}
           {onStatusChange && (
             <select
               value={task.status}

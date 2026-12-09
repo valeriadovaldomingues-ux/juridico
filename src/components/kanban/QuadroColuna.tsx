@@ -26,6 +26,8 @@ interface Props {
   onToggleRecolher?: () => void
   ordenacao:      Ordenacao
   onOrdenar:      (ordenacao: Ordenacao) => void
+  /** Modo "selecionar cartões": quais cartões estão marcados e como marcar/desmarcar. */
+  selecao?:       { marcados: Set<string>; onAlternar: (id: string) => void; onAlternarColuna: (ids: string[], marcar: boolean) => void }
 }
 
 /**
@@ -33,12 +35,14 @@ interface Props {
  * empilhados. O status de cada card aparece e se troca no próprio card; concluídos
  * ficam no fim da coluna e podem ser arquivados.
  */
-export default function QuadroColuna({ id, nome, cor, tasks, colorMap, onEdit, onDelete, onArchive, onStatusChange, onAdd, recolhida = false, onToggleRecolher, ordenacao, onOrdenar }: Props) {
+export default function QuadroColuna({ id, nome, cor, tasks, colorMap, onEdit, onDelete, onArchive, onStatusChange, onAdd, recolhida = false, onToggleRecolher, ordenacao, onOrdenar, selecao }: Props) {
   const { setNodeRef, isOver } = useDroppable({ id: `${id}::todos` })
 
   // "Ordenar por" escolhido por quem está olhando; "Minha ordem" é o arranjo manual (arrastar).
   const ordenadas = ordenarCartoes(tasks, ordenacao)
   const concluidas = tasks.filter(t => t.status === 'concluido')
+  const nMarcados = selecao ? tasks.filter(t => selecao.marcados.has(t.id)).length : 0
+  const todosMarcados = tasks.length > 0 && nMarcados === tasks.length
 
   // Recolhida: só o nome na vertical (e a contagem). Continua aceitando cartões soltos nela;
   // clicar na faixa abre a coluna de novo.
@@ -112,6 +116,19 @@ export default function QuadroColuna({ id, nome, cor, tasks, colorMap, onEdit, o
         )}
       </div>
 
+      {selecao && tasks.length > 0 && (
+        <label className="flex items-center gap-2 px-3 pb-2 text-[11px] font-medium text-[var(--color-ink-2)] cursor-pointer select-none shrink-0">
+          <input
+            type="checkbox"
+            checked={todosMarcados}
+            ref={el => { if (el) el.indeterminate = nMarcados > 0 && !todosMarcados }}
+            onChange={() => selecao.onAlternarColuna(tasks.map(t => t.id), !todosMarcados)}
+            className="h-4 w-4 rounded border-[var(--color-border)] accent-[#0F3D3E] cursor-pointer"
+          />
+          {todosMarcados ? 'Desmarcar todos desta coluna' : `Marcar todos desta coluna (${tasks.length})`}
+        </label>
+      )}
+
       <SeletorOrdenacao valor={ordenacao} onChange={onOrdenar} titulo={`Ordenar a coluna de ${nome}`} className="px-3 pb-2 shrink-0" />
 
       <div
@@ -130,6 +147,7 @@ export default function QuadroColuna({ id, nome, cor, tasks, colorMap, onEdit, o
               onDelete={onDelete}
               onArchive={cardId => onArchive([cardId])}
               onStatusChange={onStatusChange}
+              selecao={selecao ? { marcado: selecao.marcados.has(task.id), onAlternar: () => selecao.onAlternar(task.id) } : undefined}
             />
           ))}
         </SortableContext>
