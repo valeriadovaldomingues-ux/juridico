@@ -5,6 +5,7 @@ import { temMeuQuadro } from './acesso-por-usuario'
 const MARCELO = '1a5ed586-77e0-4f6f-a652-444056d86b1b'
 const DEBORA = 'dd154172-ebb2-498a-af49-c56ada33792a'
 const CELIO = '3baf1f52-4950-4a1e-937a-126ce0fa1e34'
+const LUANA = '8edfc145-35ff-4c30-bb86-f968d18d8349'
 const TUANE = '80be07bd-e23a-4ece-aa02-a7cde54bf6c7'
 const OUTRO_ADVOGADO = '00000000-0000-0000-0000-000000000000'
 
@@ -136,5 +137,26 @@ describe('"Meu quadro" no Kanban', () => {
   it('sem usuário identificado, não', () => {
     expect(temMeuQuadro(null)).toBe(false)
     expect(temMeuQuadro(undefined)).toBe(false)
+  })
+})
+
+describe('acesso por usuário — Luana (administrativo com Dashboard, Processos e Clientes)', () => {
+  it('vê Dashboard, Processos e Clientes no menu e acessa as telas (liberado em 09/12/2026)', () => {
+    expect(getAllowedRoutes('administrativo', LUANA)).toEqual(expect.arrayContaining(['/dashboard', '/processos', '/clientes', '/kanban']))
+    expect(roleCanAccessRoute('administrativo', '/dashboard', LUANA)).toBe(true)
+    expect(roleCanAccessRoute('administrativo', '/processos', LUANA)).toBe(true)
+    expect(roleCanAccessRoute('administrativo', '/processos/novo', LUANA)).toBe(true)
+    expect(roleCanAccessRoute('administrativo', '/clientes', LUANA)).toBe(true)
+  })
+
+  it('vê Reuniões PEDV (já vinha do modo restrito: vale para todo o escritório)', () => {
+    expect(getAllowedRoutes('administrativo', LUANA)).toContain('/reunioes')
+    expect(roleCanAccessRoute('administrativo', '/reunioes', LUANA)).toBe(true)
+  })
+
+  it('não ganha mais nada: Financeiro, Agenda, Documentos e Importar seguem barrados', () => {
+    for (const rota of ['/financeiro', '/financeiro/despesas', '/agenda', '/documentos', '/importar', '/configuracoes/usuarios']) {
+      expect(roleCanAccessRoute('administrativo', rota, LUANA)).toBe(false)
+    }
   })
 })
