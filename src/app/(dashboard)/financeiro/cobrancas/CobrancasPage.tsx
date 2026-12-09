@@ -589,7 +589,7 @@ export default function CobrancasPage({ initialCobrancas, clientes, processos, r
         <div>
           <h1 className="text-[22px] font-semibold text-[#0f1923] tracking-tight flex items-center gap-2">
             <Banknote size={21} className="text-[#145A5B]" />
-            Cobrancas
+            Boletos
           </h1>
           <p className="text-[13px] text-[#7a8899] mt-0.5">Contas a receber com estrutura para boleto Pix do Banco Inter.</p>
         </div>

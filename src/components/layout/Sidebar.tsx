@@ -40,7 +40,7 @@ const ALL_NAV_GROUPS: NavGroup[] = [
       { href: '/comercial',   label: 'Comercial',   icon: Handshake  },
       { href: '/crm-socios',  label: 'CRM Cris e Val', icon: Briefcase },
       { href: '/financeiro',  label: 'Financeiro',  icon: DollarSign },
-      { href: '/financeiro/cobrancas', label: 'Cobranças', icon: Banknote },
+      { href: '/financeiro/cobrancas', label: 'Boletos', icon: Banknote },
       { href: '/documentos',  label: 'Documentos',  icon: FileText   },
       { href: '/relatorios',  label: 'Relatórios',  icon: BarChart2  },
       { href: '/importar',    label: 'Importar',    icon: Upload     },
