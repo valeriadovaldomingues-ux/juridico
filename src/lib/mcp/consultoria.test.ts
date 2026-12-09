@@ -3,7 +3,7 @@ import { erroConsultoriaComoProcesso } from './consultoria'
 
 describe('erroConsultoriaComoProcesso', () => {
   it('recusa consultoria sem número de processo e manda lançar horas pelo cliente', () => {
-    expect(erroConsultoriaComoProcesso('Consultoria trabalhista — Acordos coletivos', null)).toMatch(/lancar_horas/)
+    expect(erroConsultoriaComoProcesso('Consultoria trabalhista — Acordos coletivos', null)).toMatch(/criar_compromisso/)
     expect(erroConsultoriaComoProcesso('CONSULTORIA extrajudicial', '  ')).toMatch(/cliente_id/)
   })
 

@@ -7,6 +7,12 @@ import type { UserRole } from '@/types'
 const ALLOWED: UserRole[] = ['advogado', 'gerente', 'socio']
 const FINANCEIRO_ROLES: UserRole[] = ['socio']
 
+/** Tipos da Agenda que são trabalho feito para o cliente (fora prazo/audiência, tarefa interna e compromissos pessoais). */
+const TIPOS_ATIVIDADE = [
+  'consultoria', 'reuniao', 'atendimento', 'ligacao', 'diligencia', 'auditoria',
+  'pericia', 'sessao_julgamento', 'solicitar_demanda', 'viagem', 'eventos_e_cursos', 'evento', 'outros',
+] as const
+
 export interface RelatorioClienteData {
   cliente: {
     id:                  string
@@ -42,6 +48,17 @@ export interface RelatorioClienteData {
     data_inicio: string
     prazo_final: string | null
     prioridade:  string
+    processo_id: string | null
+  }>
+  /** Trabalho do cliente na Agenda além de prazo e audiência: consultoria, reunião, atendimento, ligação etc. */
+  atividades: Array<{
+    id:          string
+    titulo:      string
+    tipo:        string
+    status:      string
+    data_inicio: string
+    descricao:   string | null
+    responsavel: string | null
     processo_id: string | null
   }>
   tarefas: Array<{
@@ -145,6 +162,23 @@ export async function GET(req: NextRequest) {
     prazosData = (prazos ?? []) as RelatorioClienteData['prazos']
   }
 
+  // ── 3b. Outros trabalhos da Agenda (consultoria, reunião, atendimento…) ───────
+  // Consultoria não é processo: entra pelo cliente. Prazo e audiência já têm seção própria, e compromisso
+  // particular/privado nunca vai para o relatório.
+  const filtroCliente = processoIds.length > 0
+    ? `cliente_id.eq.${cliente_id},processo_id.in.(${processoIds.join(',')})`
+    : `cliente_id.eq.${cliente_id}`
+  let atividadesQuery = supabase
+    .from('agenda_items')
+    .select('id, titulo, tipo, status, data_inicio, descricao, responsavel, processo_id')
+    .in('tipo', [...TIPOS_ATIVIDADE])
+    .or(filtroCliente)
+    .neq('status', 'cancelado')
+    .order('data_inicio', { ascending: false })
+  if (dataCorte) atividadesQuery = atividadesQuery.gte('data_inicio', dataCorte.slice(0, 10))
+  const { data: atividades } = await atividadesQuery
+  const atividadesData = (atividades ?? []) as RelatorioClienteData['atividades']
+
   // ── 4. Tarefas Kanban ─────────────────────────────────────────────────────
   let tarefasData: RelatorioClienteData['tarefas'] = []
   if (processoIds.length > 0) {
@@ -218,6 +252,7 @@ export async function GET(req: NextRequest) {
     cliente:          cliente as unknown as RelatorioClienteData['cliente'],
     processos:        processosData,
     prazos:           prazosData,
+    atividades:       atividadesData,
     tarefas:          tarefasData,
     publicacoes:      pubData,
     financeiro,
