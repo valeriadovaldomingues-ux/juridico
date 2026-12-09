@@ -131,3 +131,12 @@ describe('classificar', () => {
     expect(classificar([linha()], processos, [gravado])[0].classe).toBe('ja_importado')
   })
 })
+
+describe('decodificarEntidades: números fora do intervalo Unicode', () => {
+  it('não lança erro e deixa o trecho como está', () => {
+    expect(decodificarEntidades('a &#99999999999 b')).toBe('a &#99999999999 b')
+    expect(decodificarEntidades('x &#1114112; y')).toBe('x &#1114112; y')
+    expect(decodificarEntidades('x &#55296; y')).toBe('x &#55296; y')
+    expect(decodificarEntidades('ok &#231;')).toBe('ok ç')
+  })
+})

@@ -99,7 +99,11 @@ const NOMES_ORDENADOS = Object.keys(ENTIDADES).sort((a, b) => b.length - a.lengt
 /** Decodifica entidades HTML mesmo sem o ";" final (ex.: "N&AtildeO" → "NÃO"). Só para comparar ou exibir. */
 export function decodificarEntidades(texto: string): string {
   return texto
-    .replace(/&#(\d+);?/g, (_, n: string) => String.fromCodePoint(Number(n)))
+    .replace(/&#(\d+);?/g, (todo, n: string) => {
+      const cp = Number(n)
+      const valido = Number.isInteger(cp) && cp >= 0 && cp <= 0x10ffff && !(cp >= 0xd800 && cp <= 0xdfff)
+      return valido ? String.fromCodePoint(cp) : todo
+    })
     .replace(/&([A-Za-z][A-Za-z0-9]*);?/g, (todo, nome: string) => {
       const achado = NOMES_ORDENADOS.find(n => nome.startsWith(n))
       return achado ? ENTIDADES[achado] + nome.slice(achado.length) : todo

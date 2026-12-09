@@ -119,7 +119,8 @@ export function formatarDataAndamento(andamento: { data_andamento: string; orige
     .replace(',', '')
 }
 
-/** Texto para exibir: entende as entidades HTML do EasyJur (ex.: N&AtildeO). O texto gravado não muda. */
-export function textoDoAndamento(texto: string | null | undefined) {
-  return texto ? decodificarEntidades(texto) : ''
+/** Texto para exibir: nos importados do EasyJur entende entidades HTML (ex.: N&AtildeO); os demais ficam como foram digitados. O texto gravado não muda. */
+export function textoDoAndamento(texto: string | null | undefined, origem?: AndamentoOrigem) {
+  if (!texto) return ''
+  return origem === 'importacao' ? decodificarEntidades(texto) : texto
 }

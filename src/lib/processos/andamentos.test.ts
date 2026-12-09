@@ -87,8 +87,9 @@ describe('exibição de andamentos importados do EasyJur', () => {
   })
 
   it('texto do EasyJur com entidade HTML é mostrado legível; texto comum fica igual', () => {
-    expect(textoDoAndamento('N&AtildeO houve &sect 4&ordm')).toBe('NÃO houve § 4º')
-    expect(textoDoAndamento('Texto normal & simples')).toBe('Texto normal & simples')
+    expect(textoDoAndamento('N&AtildeO houve &sect 4&ordm', 'importacao')).toBe('NÃO houve § 4º')
+    expect(textoDoAndamento('Texto normal & simples', 'importacao')).toBe('Texto normal & simples')
+    expect(textoDoAndamento('digitado &sect 4', 'manual')).toBe('digitado &sect 4')
     expect(textoDoAndamento(null)).toBe('')
   })
 

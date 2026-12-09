@@ -1638,10 +1638,10 @@ function AndamentosTab({
                         </span>
                       )}
                     </div>
-                    <h4 className="mt-2 text-sm font-semibold text-[#1a1d23]">{textoDoAndamento(andamento.titulo)}</h4>
+                    <h4 className="mt-2 text-sm font-semibold text-[#1a1d23]">{textoDoAndamento(andamento.titulo, andamento.origem)}</h4>
                     {andamento.descricao && (
                       <p className="mt-1 text-[12px] leading-relaxed text-[#4b5563] whitespace-pre-line">
-                        {textoDoAndamento(andamento.descricao)}
+                        {textoDoAndamento(andamento.descricao, andamento.origem)}
                       </p>
                     )}
                     <div className="mt-3 flex flex-wrap gap-3 text-[11px] text-[#9ca3af]">
