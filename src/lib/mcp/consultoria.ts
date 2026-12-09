@@ -5,5 +5,5 @@
 export function erroConsultoriaComoProcesso(titulo: string, numeroProcesso: string | null | undefined): string | null {
   const temNumero = (numeroProcesso ?? '').replace(/\D/g, '') !== ''
   if (temNumero || !/consultoria/i.test(titulo)) return null
-  return 'Consultoria sem processo não é cadastrada em Processos. Crie na Agenda com criar_compromisso (tipo consultoria e cliente_id, de buscar_clientes) e lance o tempo com lancar_horas (cliente_id, sem processo_id). Ela aparece na Agenda, nas horas e no relatório do cliente.'
+  return 'Consultoria sem processo não é cadastrada em Processos. Crie na Agenda com criar_compromisso (tipo consultoria, cliente_id de buscar_clientes e o tempo gasto em minutos). Ela é gravada junto com as horas e aparece na Agenda, nas horas e no relatório do cliente.'
 }
