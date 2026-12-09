@@ -44,6 +44,17 @@ export interface RelatorioClienteData {
     prioridade:  string
     processo_id: string | null
   }>
+  /** Consultorias do cliente (agenda, tipo "consultoria"), com ou sem processo. */
+  consultorias: Array<{
+    id:          string
+    titulo:      string
+    tipo:        string
+    status:      string
+    data_inicio: string
+    descricao:   string | null
+    responsavel: string | null
+    processo_id: string | null
+  }>
   tarefas: Array<{
     id:         string
     titulo:     string
@@ -145,6 +156,18 @@ export async function GET(req: NextRequest) {
     prazosData = (prazos ?? []) as RelatorioClienteData['prazos']
   }
 
+  // ── 3b. Consultorias (agenda): não são processo; entram só pelo cliente ───────
+  let consultoriasQuery = supabase
+    .from('agenda_items')
+    .select('id, titulo, tipo, status, data_inicio, descricao, responsavel, processo_id')
+    .eq('tipo', 'consultoria')
+    .eq('cliente_id', cliente_id)
+    .neq('status', 'cancelado')
+    .order('data_inicio', { ascending: false })
+  if (dataCorte) consultoriasQuery = consultoriasQuery.gte('data_inicio', dataCorte.slice(0, 10))
+  const { data: consultorias } = await consultoriasQuery
+  const consultoriasData = (consultorias ?? []) as RelatorioClienteData['consultorias']
+
   // ── 4. Tarefas Kanban ─────────────────────────────────────────────────────
   let tarefasData: RelatorioClienteData['tarefas'] = []
   if (processoIds.length > 0) {
@@ -218,6 +241,7 @@ export async function GET(req: NextRequest) {
     cliente:          cliente as unknown as RelatorioClienteData['cliente'],
     processos:        processosData,
     prazos:           prazosData,
+    consultorias:     consultoriasData,
     tarefas:          tarefasData,
     publicacoes:      pubData,
     financeiro,

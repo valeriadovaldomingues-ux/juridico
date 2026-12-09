@@ -66,6 +66,7 @@ export default function RelatorioCliente({ cliente, profiles }: Props) {
   const [loading,      setLoading]      = useState(false)
   const [error,        setError]        = useState('')
   const [showPrazos,   setShowPrazos]   = useState(true)
+  const [showConsultorias, setShowConsultorias] = useState(true)
   const [showProcessos,setShowProcessos] = useState(true)
   const [showTarefas,  setShowTarefas]  = useState(false)
   const [showPubs,     setShowPubs]     = useState(false)
@@ -343,6 +344,41 @@ export default function RelatorioCliente({ cliente, profiles }: Props) {
             )}
           </Section>
 
+          {/* Consultorias (agenda): trabalho sem processo, lançado direto no cliente */}
+          <Section
+            title="Consultorias"
+            count={data.consultorias.length}
+            open={showConsultorias}
+            toggle={() => setShowConsultorias(v => !v)}
+            icon={<FileText size={13} />}
+          >
+            {data.consultorias.length === 0 ? (
+              <EmptyState text="Nenhuma consultoria no período" />
+            ) : (
+              <div className="divide-y divide-[#f9fafb]">
+                {data.consultorias.map(c => (
+                  <div key={c.id} className="px-4 py-3 hover:bg-[#fafbfb] transition-colors">
+                    <div className="flex items-start gap-3">
+                      <div className="flex-1 min-w-0">
+                        <p className="text-[12px] font-medium text-[#0f1923]">{c.titulo}</p>
+                        <p className="text-[10px] text-[#9ca3af] mt-0.5">
+                          {formatDate(c.data_inicio)}{c.responsavel ? ` · ${c.responsavel}` : ''}
+                        </p>
+                      </div>
+                      <span className={cn('text-[10px] font-semibold px-2 py-1 rounded-lg shrink-0',
+                        c.status === 'concluido' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700')}>
+                        {c.status === 'concluido' ? 'Concluída' : 'Pendente'}
+                      </span>
+                    </div>
+                    {limparMarca(c.descricao) && (
+                      <p className="text-[11px] text-[#6b7280] mt-1.5 whitespace-pre-line leading-relaxed">{limparMarca(c.descricao)}</p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </Section>
+
           {/* Tarefas Kanban */}
           <Section
             title="Tarefas"
@@ -439,6 +475,11 @@ function MetricCard({ label, value, color, bg }: { label: string; value: number;
       <p className="text-[10px] text-[#9ca3af] mt-1.5 leading-tight">{label}</p>
     </div>
   )
+}
+
+/** Tira a marca interna "[registrado via Claude por ...]" do texto mostrado no relatório. */
+function limparMarca(texto: string | null): string {
+  return (texto ?? '').replace(/\[registrado via Claude[^\]]*\]/gi, '').trim()
 }
 
 function FinCard({ label, value, color }: { label: string; value: number; color: string }) {
