@@ -9,7 +9,6 @@ const mapeadas = [
 ]
 const lista = listaDeConcluidos(mapeadas)!
 const cartao = (extra: Partial<KanbanTask> = {}) => ({ id: 'c1', status: 'a_fazer', responsavel_id: 'u-deb', trello_list_id: 'deb', trello_list_nome: 'Débora', concluido_em: null, ...extra }) as KanbanTask
-const pessoas = ['u-deb', 'u-cris']
 
 describe('coluna CONCLUÍDOS', () => {
   it('é a lista mapeada como concluído', () => expect(lista.nome).toBe('CONCLUÍDOS'))
@@ -28,19 +27,20 @@ describe('coluna CONCLUÍDOS', () => {
   })
 
   it('arrastar para CONCLUÍDOS conclui (o caso que não funcionava)', () => {
-    expect(aoSoltar(cartao(), '__list__fim', lista, pessoas)).toEqual({ tipo: 'concluir' })
-    expect(aoSoltar(cartao({ status: 'concluido' }), '__list__fim', lista, pessoas)).toEqual({ tipo: 'nada' })
+    expect(aoSoltar(cartao(), '__list__fim', lista)).toEqual({ tipo: 'concluir' })
+    expect(aoSoltar(cartao({ status: 'concluido' }), '__list__fim', lista)).toEqual({ tipo: 'nada' })
   })
 
-  it('arrastar um concluído para uma pessoa reabre e atribui a ela', () => {
-    expect(aoSoltar(cartao({ status: 'concluido' }), 'u-cris', lista, pessoas)).toEqual({ tipo: 'reabrir', status: 'a_fazer', responsavelId: 'u-cris' })
+  it('um concluído solto em qualquer coluna reabre e vai para ela', () => {
+    for (const destino of ['u-cris', '__list__prazos', '__unassigned__']) {
+      expect(aoSoltar(cartao({ status: 'concluido' }), destino, lista)).toEqual({ tipo: 'reabrir', status: 'a_fazer', destino })
+    }
   })
 
-  it('o que não dá para fazer arrastando avisa, em vez de não acontecer nada', () => {
-    expect(aoSoltar(cartao(), '__list__prazos', lista, pessoas).tipo).toBe('aviso')
-    expect(aoSoltar(cartao({ status: 'concluido' }), '__list__prazos', lista, pessoas).tipo).toBe('aviso')
-    expect(aoSoltar(cartao(), 'u-cris', lista, pessoas)).toEqual({ tipo: 'normal' })
-    expect(aoSoltar(cartao(), 'u-deb', lista, pessoas)).toEqual({ tipo: 'normal' })
+  it('um cartão aberto pode ser solto em qualquer coluna: pessoa, lista ou sem responsável', () => {
+    for (const destino of ['u-deb', 'u-cris', '__list__prazos', '__unassigned__']) {
+      expect(aoSoltar(cartao(), destino, lista)).toEqual({ tipo: 'normal' })
+    }
   })
 
   it('sem lista de concluídos mapeada, nada muda', () => {

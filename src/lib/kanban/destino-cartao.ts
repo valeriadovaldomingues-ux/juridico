@@ -31,3 +31,19 @@ export function colunaDoDestino(
   if (t.trello_list_id && t.trello_list_nome) return { id: `${PREFIXO_LISTA}${t.trello_list_id}`, nome: t.trello_list_nome }
   return { id: '__unassigned__', nome: 'Sem responsável' }
 }
+
+/**
+ * Cartão arrastado para outra coluna: `campos` atualiza a tela na hora e `corpo` é o que se envia para gravar.
+ * Em "Sem responsável" o id da lista permanece (o cartão da PLANILHA SEMANAL sem ele sumiria do quadro).
+ */
+export function mudancaAoMover(destino: string, mapeadas: ListaMapeada[]): { campos: Partial<KanbanTask>; corpo: Record<string, string> } {
+  const { responsavel_id, trello_list_id } = camposDoDestino(destino)
+  if (responsavel_id) return { campos: { responsavel_id }, corpo: { responsavel_id } }
+  const lista = mapeadas.find(m => m.id === trello_list_id)
+  return {
+    campos: trello_list_id
+      ? { responsavel_id: null, trello_list_id, trello_list_nome: lista?.nome ?? null, trello_list_pos: lista?.pos ?? null }
+      : { responsavel_id: null, trello_list_nome: null },
+    corpo: { destino_coluna: destino },
+  }
+}

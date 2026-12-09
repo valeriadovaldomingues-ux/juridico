@@ -17,7 +17,6 @@ import {
   getOfficeColumns,
   getListColumns,
   getUnassignedTasks,
-  resolverDestinoOffice,
   ordenarColunasTrello,
   filtrarTarefasPorBusca,
   compararTarefas,
@@ -25,9 +24,9 @@ import {
   type OfficeColumn,
   type ListaMapeada,
 } from '@/lib/kanban.service'
-import { aplicarOrdens, calcularOrdens, chaveColuna } from '@/lib/kanban/mover'
+import { aplicarOrdens, calcularOrdens } from '@/lib/kanban/mover'
 import { entraNoQuadroEscritorio } from '@/lib/kanban/quadro'
-import { colunaDoDestino, listasParaNovoCartao } from '@/lib/kanban/destino-cartao'
+import { colunaDoDestino, listasParaNovoCartao, mudancaAoMover } from '@/lib/kanban/destino-cartao'
 import PersonalBoard from './PersonalBoard'
 import QuadroColuna from './QuadroColuna'
 import KanbanCard from './KanbanCard'
@@ -392,96 +391,60 @@ export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
     const task = tasks.find(t => t.id === active.id)
     if (!task) return
 
-    // Soltar na área vazia da coluna ("pessoa::status") ou em cima de outro card —
-    // o destino inclui QUEM é o dono da coluna, então arrastar para a coluna de outra
-    // pessoa reatribui o card (antes só o status mudava e o dono era ignorado).
-    const destino = resolverDestinoOffice(String(over.id), tasks, profiles.map(p => p.id))
-    if (!destino) return
-
-    // Coluna em que o cartão foi solto (a área da coluna ou um cartão que está nela).
+    // Coluna em que o cartão foi solto (a área da coluna ou um cartão que está nela). Vale qualquer coluna.
     const concluidos = listaDeConcluidos(listasMapeadas)
-    const alvo = tasks.find(t => t.id === String(over.id))
-    const colunaSolta = String(over.id).includes('::') ? String(over.id).split('::')[0] : alvo ? colunaNaTela(alvo, concluidos) : null
-    if (!colunaSolta) return
-    const acao = aoSoltar(task, colunaSolta, concluidos, profiles.map(p => p.id))
+    const overId = String(over.id)
+    const sobreId = overId.includes('::') ? null : overId
+    const cartaoSobre = sobreId ? tasks.find(t => t.id === sobreId) : undefined
+    const colunaDestino = sobreId === null ? overId.split('::')[0] : cartaoSobre ? colunaNaTela(cartaoSobre, concluidos) : null
+    if (!colunaDestino) return
+    const acao = aoSoltar(task, colunaDestino, concluidos)
     if (acao.tipo === 'nada') return
-    if (acao.tipo === 'aviso') { setAvisoOrdem(acao.texto); return }
     if (acao.tipo === 'concluir') { setAvisoOrdem(''); handleStatusChange(task, 'concluido'); return }
+
+    const { campos, corpo } = mudancaAoMover(colunaDestino, listasMapeadas)
+    const anterior = tasks
+    const gravar = (mudanca: object) =>
+      fetch(`/api/kanban-tasks/${task.id}`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(mudanca),
+      }).then(r => r.ok).catch(() => false)
+    const desfazerSeFalhar = (pedidos: Promise<boolean>[]) => Promise.all(pedidos).then(res => {
+      if (res.every(ok => ok)) return
+      setTasks(anterior)
+      setAvisoOrdem('Não foi possível mover o cartão. Tente de novo.')
+    })
+
     if (acao.tipo === 'reabrir') {
       setAvisoOrdem('')
-      const antes = tasks
-      const mudanca = { status: acao.status, responsavel_id: acao.responsavelId }
-      setTasks(prev => prev.map(t => (t.id === task.id ? { ...t, ...mudanca, concluido_em: null } : t)))
-      fetch(`/api/kanban-tasks/${task.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(mudanca) })
-        .then(r => { if (!r.ok) setTasks(antes) }).catch(() => setTasks(antes))
+      setTasks(prev => prev.map(t => (t.id === task.id ? { ...t, ...campos, status: acao.status, concluido_em: null } : t)))
+      desfazerSeFalhar([gravar({ ...corpo, status: acao.status })])
       return
     }
 
-    const mudouStatus = destino.status !== null && destino.status !== task.status
-    const mudouDono   = destino.responsavelId !== null && destino.responsavelId !== task.responsavel_id
+    const mudouColuna = colunaDestino !== colunaNaTela(task, concluidos)
+    const mover = (lista: KanbanTask[]) => (mudouColuna ? lista.map(t => (t.id === task.id ? { ...t, ...campos } : t)) : lista)
 
-    // ── Ordem manual: soltar na coluna (dele ou de outra pessoa) deixa o cartão onde a pessoa pôs ──────────
-    if (!mudouStatus) {
-      const overId  = String(over.id)
-      const sobreId = overId.includes('::') ? null : overId
-      const cartaoSobre = sobreId ? tasks.find(t => t.id === sobreId) : undefined
-      const colunaDestino = overId.includes('::') ? overId.split('::')[0] : cartaoSobre ? colunaNaTela(cartaoSobre, concluidos) : null
-      if (!colunaDestino) return
-      const colunaAtual = chaveColuna(task)
-      // Para outra pessoa (reatribuir) só se o destino é de fato uma pessoa; listas do Trello e "sem responsável" só reordenam.
-      if (colunaDestino !== colunaAtual && !mudouDono) return
-
-      // Coluna ordenada automaticamente: a posição não se escolhe arrastando (e a ordem manual não é sobrescrita).
-      if (ordenacaoDaColuna(ordenacao, colunaDestino) !== 'manual') {
-        if (!mudouDono) { setAvisoOrdem(AVISO_COLUNA_ORDENADA); return }
-        const antes = tasks
-        setTasks(prev => prev.map(t => (t.id === task.id ? { ...t, responsavel_id: destino.responsavelId } : t)))
-        fetch(`/api/kanban-tasks/${task.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ responsavel_id: destino.responsavelId }) })
-          .then(r => { if (!r.ok) setTasks(antes) }).catch(() => setTasks(antes))
-        return
-      }
-
-      const membros = tasks.filter(t => colunaNaTela(t, concluidos) === colunaDestino).sort(compararTarefas).map(t => ({ id: t.id, ordem: t.ordem }))
-      const ordens = calcularOrdens({ cartaoId: task.id, coluna: membros, sobreId })
-      if (ordens.length === 0 && !mudouDono) return
-
-      const anterior = tasks
-      setTasks(prev => aplicarOrdens(prev.map(t => (t.id === task.id && mudouDono ? { ...t, responsavel_id: destino.responsavelId } : t)), ordens))
-
-      const ordemDoCartao = ordens.find(o => o.id === task.id)?.ordem
-      const demais = ordens.filter(o => !(mudouDono && o.id === task.id))
-      const pedidos: Promise<boolean>[] = []
-      if (mudouDono) {
-        pedidos.push(
-          fetch(`/api/kanban-tasks/${task.id}`, {
-            method:  'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body:    JSON.stringify({ responsavel_id: destino.responsavelId, ...(ordemDoCartao !== undefined ? { ordem: ordemDoCartao } : {}) }),
-          }).then(r => r.ok).catch(() => false),
-        )
-      }
-      pedidos.push(salvarOrdens(demais))
-      Promise.all(pedidos).then(res => { if (res.some(ok => !ok)) setTasks(anterior) })
+    // Coluna ordenada automaticamente: a posição não se escolhe arrastando (e a ordem manual não é sobrescrita).
+    if (ordenacaoDaColuna(ordenacao, colunaDestino) !== 'manual') {
+      if (!mudouColuna) { setAvisoOrdem(AVISO_COLUNA_ORDENADA); return }
+      setAvisoOrdem('')
+      setTasks(mover)
+      desfazerSeFalhar([gravar(corpo)])
       return
     }
 
-    const concluido_em = destino.status === 'concluido' ? new Date().toISOString() : null
-    const anterior = tasks
+    // Ordem manual: o cartão fica onde a pessoa pôs.
+    const membros = tasks.filter(t => colunaNaTela(t, concluidos) === colunaDestino).sort(compararTarefas).map(t => ({ id: t.id, ordem: t.ordem }))
+    const ordens = calcularOrdens({ cartaoId: task.id, coluna: membros, sobreId })
+    if (ordens.length === 0 && !mudouColuna) return
 
-    setTasks(prev => prev.map(t =>
-      t.id === task.id
-        ? { ...t, ...(destino.status ? { status: destino.status } : {}), concluido_em, ...(mudouDono ? { responsavel_id: destino.responsavelId } : {}) }
-        : t,
-    ))
+    setAvisoOrdem('')
+    setTasks(prev => aplicarOrdens(mover(prev), ordens))
 
-    fetch(`/api/kanban-tasks/${task.id}`, {
-      method:  'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify({
-        status: destino.status,
-        ...(mudouDono ? { responsavel_id: destino.responsavelId } : {}),
-      }),
-    }).then(res => { if (!res.ok) setTasks(anterior) }).catch(() => setTasks(anterior))
+    const ordemDoCartao = ordens.find(o => o.id === task.id)?.ordem
+    const pedidos = [salvarOrdens(ordens.filter(o => !(mudouColuna && o.id === task.id)))]
+    if (mudouColuna) pedidos.push(gravar({ ...corpo, ...(ordemDoCartao !== undefined ? { ordem: ordemDoCartao } : {}) }))
+    desfazerSeFalhar(pedidos)
   }
 
   // ── Loading / Erro ──────────────────────────────────────────────────────────
@@ -669,7 +632,7 @@ export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
               </button>
             )}
           </div>
-          <p className="text-[11px] text-[var(--color-ink-3)]">Arraste para o lado para ver todo mundo · arraste um cartão para outra coluna para trocar o responsável</p>
+          <p className="text-[11px] text-[var(--color-ink-3)]">Arraste para o lado para ver todo mundo · arraste um cartão para qualquer coluna</p>
         </div>
       )}
 
