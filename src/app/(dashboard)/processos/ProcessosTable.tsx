@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { ChevronRight, SlidersHorizontal, X } from 'lucide-react'
 import BuscaComSugestoes from './BuscaComSugestoes'
 import { acaoDoClique } from '@/lib/processos/clique-linha'
+import { rotuloProcesso } from '@/lib/processos/rotulo'
 import { guardarLista, marcarAberto, retomarAberto } from '@/lib/processos/ultima-lista'
 
 // ─── Célula de Parte Contrária ────────────────────────────────────────────────
@@ -266,18 +267,19 @@ export default function ProcessosTable({ processos, totalEncerrados = 0 }: { pro
           <tbody>
             {processos.map((processo) => {
               const sc = statusConfig[processo.status]
+              const rotulo = rotuloProcesso(processo)
               return (
                 <tr key={processo.id} id={`processo-${processo.id}`} onClick={(e) => aoClicarNaLinha(e, processo.id)} onAuxClick={(e) => aoClicarNaLinha(e, processo.id)} className={`cursor-pointer border-b border-[var(--color-border)]/65 last:border-0 hover:bg-[var(--color-petrol-light)]/35 transition-colors ${destaque === processo.id ? 'bg-[var(--color-gold-light)]' : ''}`}>
                   <td className="px-5 py-3.5">
                     <Link
                       href={`/processos/${processo.id}`}
                       onClick={() => marcarAberto(window.sessionStorage, processo.id)}
-                      className="block text-[13px] font-semibold text-[var(--color-ink)] leading-tight hover:underline"
+                      className={`block text-[13px] font-semibold leading-tight hover:underline ${rotulo.semNumero ? 'text-[var(--color-ink-3)] font-medium' : 'text-[var(--color-ink)] font-mono'}`}
                     >
-                      {processo.titulo}
+                      {rotulo.principal}
                     </Link>
-                    {processo.numero_processo && (
-                      <p className="text-[11px] text-[#a8b3c4] mt-0.5 font-mono">{processo.numero_processo}</p>
+                    {rotulo.secundario && (
+                      <p className="text-[11px] text-[var(--color-ink-3)] mt-0.5">{rotulo.secundario}</p>
                     )}
                   </td>
                   <td className="px-4 py-3.5 text-[13px] text-[#3d4a5c]">
