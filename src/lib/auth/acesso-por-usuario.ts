@@ -96,15 +96,11 @@ export function rotaBloqueadaParaUsuario(pathname: string, userId?: string | nul
 
 /**
  * Quem enxerga a aba "Meu quadro" (Kanban pessoal por status) na página do Kanban.
- * A pedido da Valéria em 08/10/2026: os advogados preferem só o quadro do escritório
- * (estilo Trello); o quadro pessoal ficou só para ela.
+ * Em 08/10/2026 ficou só para a Valéria; em 09/12/2026 ela pediu para liberar a todos
+ * ("cada profissional com o quadro pessoal igual ao meu"). Vale para qualquer pessoa logada.
  */
-export const MEU_QUADRO_USER_IDS: readonly string[] = [
-  'a7eccddf-443a-408d-be21-23a285093fca', // Valéria do Val
-]
-
 export function temMeuQuadro(userId?: string | null): boolean {
-  return !!userId && MEU_QUADRO_USER_IDS.includes(userId)
+  return !!userId
 }
 
 /**

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { getAllowedRoutes, roleCanAccessRoute } from '../permissions'
+import { temMeuQuadro } from './acesso-por-usuario'
 
 const MARCELO = '1a5ed586-77e0-4f6f-a652-444056d86b1b'
 const DEBORA = 'dd154172-ebb2-498a-af49-c56ada33792a'
@@ -123,5 +124,17 @@ describe('acesso por usuário — Célio (administrativo com Financeiro)', () =>
     expect(roleCanAccessRoute('administrativo', '/agenda', OUTRO_ADVOGADO)).toBe(false)
     expect(roleCanAccessRoute('administrativo', '/dashboard', OUTRO_ADVOGADO)).toBe(false)
     expect(roleCanAccessRoute('administrativo', '/financeiro', OUTRO_ADVOGADO)).toBe(false)
+  })
+})
+
+describe('"Meu quadro" no Kanban', () => {
+  it('é de todos: qualquer pessoa logada tem o quadro pessoal (liberado em 09/12/2026)', () => {
+    expect(temMeuQuadro('a7eccddf-443a-408d-be21-23a285093fca')).toBe(true) // Valéria
+    expect(temMeuQuadro('80be07bd-e23a-4ece-aa02-a7cde54bf6c7')).toBe(true) // Tuane
+    expect(temMeuQuadro('qualquer-outro-id')).toBe(true)
+  })
+  it('sem usuário identificado, não', () => {
+    expect(temMeuQuadro(null)).toBe(false)
+    expect(temMeuQuadro(undefined)).toBe(false)
   })
 })
