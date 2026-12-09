@@ -34,7 +34,7 @@ beforeEach(() => {
   tabelas.processos = []
 })
 
-describe('GET /api/relatorios/cliente: consultorias', () => {
+describe('GET /api/relatorios/cliente: atividades (consultoria, reunião, atendimento…)', () => {
   it('traz as consultorias do cliente mesmo sem nenhum processo', async () => {
     tabelas.agenda_items = [
       { id: 'a1', titulo: 'Consultoria trabalhista — Acordos coletivos', tipo: 'consultoria', status: 'concluido', data_inicio: '2026-12-08', descricao: 'Análise e revisão de três minutas.', responsavel: 'Débora Brito', processo_id: null },
@@ -42,16 +42,31 @@ describe('GET /api/relatorios/cliente: consultorias', () => {
     const res = await GET(pedido())
     const dados = await res.json()
     expect(res.status).toBe(200)
-    expect(dados.consultorias).toHaveLength(1)
-    expect(dados.consultorias[0]).toMatchObject({ id: 'a1', tipo: 'consultoria', data_inicio: '2026-12-08' })
+    expect(dados.atividades).toHaveLength(1)
+    expect(dados.atividades[0]).toMatchObject({ id: 'a1', tipo: 'consultoria', data_inicio: '2026-12-08' })
   })
 
-  it('a busca é só de tipo consultoria e só do cliente pedido', async () => {
+  it('busca os tipos de trabalho do cliente: consultoria, reunião, atendimento, ligação…', async () => {
     tabelas.agenda_items = []
     await GET(pedido())
-    const doAgenda = filtros.filter(f => f.tabela === 'agenda_items')
-    expect(doAgenda.some(f => f.passo === 'eq' && f.args[0] === 'tipo' && f.args[1] === 'consultoria')).toBe(true)
-    expect(doAgenda.some(f => f.passo === 'eq' && f.args[0] === 'cliente_id' && f.args[1] === 'c1')).toBe(true)
+    const porTipo = filtros.find(f => f.tabela === 'agenda_items' && f.passo === 'in' && f.args[0] === 'tipo')
+    const tipos = (porTipo?.args[1] ?? []) as string[]
+    for (const t of ['consultoria', 'reuniao', 'atendimento', 'ligacao', 'diligencia', 'auditoria']) expect(tipos).toContain(t)
+  })
+
+  it('não repete prazo e audiência (já têm seção própria) nem traz compromisso particular ou privado', async () => {
+    tabelas.agenda_items = []
+    await GET(pedido())
+    const porTipo = filtros.find(f => f.tabela === 'agenda_items' && f.passo === 'in' && f.args[0] === 'tipo')
+    const tipos = (porTipo?.args[1] ?? []) as string[]
+    for (const t of ['prazo', 'prazo_processual', 'audiencia', 'compromisso_particular', 'compromisso_privado', 'tarefa']) expect(tipos).not.toContain(t)
+  })
+
+  it('só do cliente pedido (direto ou pelos processos dele)', async () => {
+    tabelas.agenda_items = []
+    await GET(pedido())
+    const ou = filtros.find(f => f.tabela === 'agenda_items' && f.passo === 'or')
+    expect(String(ou?.args[0])).toContain('cliente_id.eq.c1')
   })
 
   it('respeita o período escolhido no relatório', async () => {
