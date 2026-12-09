@@ -1,3 +1,4 @@
+import { erroConsultoriaComoProcesso } from './consultoria'
 import type { Ferramenta } from './ferramentas'
 import { KANBAN_ESCRITA } from './ferramentas-kanban'
 import { ADVOGADO_RESPONSAVEL_ID, ADVOGADO_RESPONSAVEL_NOME } from '@/lib/processos/responsavel'
@@ -493,7 +494,7 @@ export const FERRAMENTAS_ESCRITA: Ferramenta[] = [
   },
   {
     name: 'cadastrar_processo',
-    description: 'Cadastra um processo novo para um cliente já cadastrado. Recusa se o número já existir. Duas etapas: sem confirmar=true só mostra o resumo.',
+    description: 'Cadastra um processo novo para um cliente já cadastrado. Recusa se o número já existir. NÃO use para consultoria (consultoria não é processo: lance as horas com lancar_horas pelo cliente). Duas etapas: sem confirmar=true só mostra o resumo.',
     inputSchema: { type: 'object', properties: {
       titulo: { type: 'string' }, cliente_id: { type: 'string', description: 'Id do cliente' }, numero_processo: { type: 'string' },
       area_direito: { type: 'string', enum: [...AREAS], description: 'Padrão: civil' },
@@ -506,9 +507,11 @@ export const FERRAMENTAS_ESCRITA: Ferramenta[] = [
       const titulo = texto(args.titulo, 300)
       const clienteId = String(args.cliente_id ?? '')
       if (!titulo || !UUID.test(clienteId)) throw new Error('Informe o título e o cliente (id).')
+      const numero = texto(args.numero_processo, 40)
+      const erroConsultoria = erroConsultoriaComoProcesso(titulo, numero)
+      if (erroConsultoria) throw new Error(erroConsultoria)
       const { data: cliente } = await ctx.db.from('clientes').select('id, nome').eq('id', clienteId).maybeSingle()
       if (!cliente) throw new Error('Cliente não encontrado.')
-      const numero = texto(args.numero_processo, 40)
       const dig = (numero ?? '').replace(/\D/g, '')
       if (dig) {
         const { data: igual } = await ctx.db.from('processos').select('id, titulo, numero_processo').or(`numero_processo.eq.${numero},numero_processo.eq.${dig}`).limit(1)
