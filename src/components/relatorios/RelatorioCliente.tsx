@@ -68,6 +68,7 @@ export default function RelatorioCliente({ cliente, profiles }: Props) {
   const [error,        setError]        = useState('')
   const [showPrazos,   setShowPrazos]   = useState(true)
   const [showAtividades, setShowAtividades] = useState(true)
+  const [showHoras, setShowHoras] = useState(true)
   const [showProcessos,setShowProcessos] = useState(true)
   const [showTarefas,  setShowTarefas]  = useState(false)
   const [showPubs,     setShowPubs]     = useState(false)
@@ -370,10 +371,38 @@ export default function RelatorioCliente({ cliente, profiles }: Props) {
                         c.status === 'concluido' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700')}>
                         {c.status === 'concluido' ? 'Concluído' : 'Pendente'}
                       </span>
+                      {c.sem_horas && (
+                        <span className="text-[10px] font-semibold px-2 py-1 rounded-lg shrink-0 bg-red-50 text-red-700">Sem horas</span>
+                      )}
                     </div>
                     {limparMarca(c.descricao) && (
                       <p className="text-[11px] text-[#6b7280] mt-1.5 whitespace-pre-line leading-relaxed">{limparMarca(c.descricao)}</p>
                     )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </Section>
+
+          {/* Horas lançadas para o cliente */}
+          <Section
+            title={`Horas trabalhadas (${formatarMinutos(data.horas.total_minutos)})`}
+            count={data.horas.itens.length}
+            open={showHoras}
+            toggle={() => setShowHoras(v => !v)}
+            icon={<Clock size={13} />}
+          >
+            {data.horas.itens.length === 0 ? (
+              <EmptyState text="Nenhuma hora lançada no período" />
+            ) : (
+              <div className="divide-y divide-[#f9fafb]">
+                {data.horas.itens.map(h => (
+                  <div key={h.id} className="flex items-center gap-3 px-4 py-2.5 hover:bg-[#fafbfb] transition-colors">
+                    <div className="flex-1 min-w-0">
+                      <p className="text-[12px] text-[#0f1923] truncate">{h.descricao}</p>
+                      <p className="text-[10px] text-[#9ca3af] mt-0.5">{formatDate(h.data)}{h.processo_id ? '' : ' · sem processo'}{h.cobravel ? '' : ' · não cobrável'}</p>
+                    </div>
+                    <span className="text-[11px] font-semibold px-2.5 py-1 rounded-lg shrink-0 bg-[#f3f4f6] text-[#374151] tabular-nums">{formatarMinutos(h.minutos)}</span>
                   </div>
                 ))}
               </div>
@@ -476,6 +505,11 @@ function MetricCard({ label, value, color, bg }: { label: string; value: number;
       <p className="text-[10px] text-[#9ca3af] mt-1.5 leading-tight">{label}</p>
     </div>
   )
+}
+
+/** 90 vira "1h30". */
+function formatarMinutos(min: number): string {
+  return `${Math.floor(min / 60)}h${String(min % 60).padStart(2, '0')}`
 }
 
 /** Tira a marca interna "[registrado via Claude por ...]" do texto mostrado no relatório. */

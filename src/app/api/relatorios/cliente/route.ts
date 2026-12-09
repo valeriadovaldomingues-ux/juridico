@@ -60,7 +60,22 @@ export interface RelatorioClienteData {
     descricao:   string | null
     responsavel: string | null
     processo_id: string | null
+    /** Nenhuma hora lançada para este trabalho: precisa lançar para entrar na conta. */
+    sem_horas:   boolean
   }>
+  /** Horas lançadas para o cliente (com ou sem processo). Sem valores em dinheiro. */
+  horas: {
+    total_minutos: number
+    itens: Array<{
+      id:             string
+      agenda_item_id: string
+      processo_id:    string | null
+      data:           string
+      descricao:      string
+      minutos:        number
+      cobravel:       boolean
+    }>
+  }
   tarefas: Array<{
     id:         string
     titulo:     string
@@ -179,6 +194,26 @@ export async function GET(req: NextRequest) {
   const { data: atividades } = await atividadesQuery
   const atividadesData = (atividades ?? []) as RelatorioClienteData['atividades']
 
+  // ── 3c. Horas lançadas para o cliente (com ou sem processo) ────────────────────
+  let horasQuery = supabase
+    .from('agenda_time_entries')
+    .select('id, agenda_item_id, processo_id, inicio_em, descricao_atividade, usa_duracao_manual, duracao_manual_minutos, duracao_calculada_minutos, cobravel')
+    .eq('cliente_id', cliente_id)
+    .order('inicio_em', { ascending: false })
+  if (dataCorte) horasQuery = horasQuery.gte('inicio_em', dataCorte)
+  const { data: horasBrutas } = await horasQuery
+  const horasItens = ((horasBrutas ?? []) as Array<Record<string, unknown>>).map(h => ({
+    id:             String(h.id),
+    agenda_item_id: String(h.agenda_item_id),
+    processo_id:    (h.processo_id as string | null) ?? null,
+    data:           String(h.inicio_em).slice(0, 10),
+    descricao:      String(h.descricao_atividade ?? ''),
+    minutos:        Number((h.usa_duracao_manual ? h.duracao_manual_minutos : h.duracao_calculada_minutos) ?? 0),
+    cobravel:       Boolean(h.cobravel),
+  }))
+  const comHoras = new Set(horasItens.map(h => h.agenda_item_id))
+  const atividadesComHoras = atividadesData.map(a => ({ ...a, sem_horas: !comHoras.has(a.id) }))
+
   // ── 4. Tarefas Kanban ─────────────────────────────────────────────────────
   let tarefasData: RelatorioClienteData['tarefas'] = []
   if (processoIds.length > 0) {
@@ -252,7 +287,8 @@ export async function GET(req: NextRequest) {
     cliente:          cliente as unknown as RelatorioClienteData['cliente'],
     processos:        processosData,
     prazos:           prazosData,
-    atividades:       atividadesData,
+    atividades:       atividadesComHoras,
+    horas:            { total_minutos: horasItens.reduce((t, h) => t + h.minutos, 0), itens: horasItens },
     tarefas:          tarefasData,
     publicacoes:      pubData,
     financeiro,

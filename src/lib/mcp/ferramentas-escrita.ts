@@ -135,13 +135,15 @@ export const FERRAMENTAS_ESCRITA: Ferramenta[] = [
   },
   {
         name: 'criar_compromisso',
-    description: 'Cria um compromisso na agenda (tarefa, prazo, audiência, evento ou consultoria), opcionalmente ligado a um processo. CONSULTORIA sem processo (qualquer área) é criada aqui, com tipo consultoria e cliente_id, e NÃO como processo; o tempo gasto vai em lancar_horas. Duas etapas: sem confirmar=true só mostra o resumo.',
+    description: 'Cria um compromisso na agenda (tarefa, prazo, audiência, evento ou consultoria), opcionalmente ligado a um processo. CONSULTORIA sem processo (qualquer área) é criada aqui, com tipo consultoria e cliente_id, e NÃO como processo. O tempo gasto (minutos) é obrigatório e é lançado junto, nas horas do cliente, para ir ao relatório. Duas etapas: sem confirmar=true só mostra o resumo.',
     inputSchema: { type: 'object', properties: {
       titulo: { type: 'string', description: 'SÓ a descrição do ato (ex.: "Protocolar contestação e documentos"). NÃO repita tipo, cliente, partes nem nº do processo: ao ir para o Google Agenda o sistema já monta "TIPO - CLIENTE x PARTE - Nº - ato"' }, tipo: { type: 'string', enum: [...TIPOS_AGENDA] },
       data_inicio: { type: 'string', description: 'AAAA-MM-DD' }, hora_inicio: { type: 'string', description: 'HH:MM (opcional)' },
       prazo_final: { type: 'string', description: 'AAAA-MM-DD (para prazos; padrão = data_inicio)' },
       processo_id: { type: 'string', description: 'Id do processo (OBRIGATÓRIO para audiência; opcional nos demais)' },
       cliente_id: { type: 'string', description: 'Id do cliente (de buscar_clientes). OBRIGATÓRIO para consultoria sem processo; nos demais, o cliente vem do processo' },
+      minutos: { type: 'number', description: 'OBRIGATÓRIO em consultoria: tempo gasto (90 = 1h30). Alternativa: horas+minutos, ou inicio+fim (HH:MM). O tempo é lançado nas horas do cliente e vai ao relatório' },
+      horas: { type: 'number' }, inicio: { type: 'string', description: 'HH:MM' }, fim: { type: 'string', description: 'HH:MM' },
       responsavel: { type: 'string', description: 'Nome (padrão: quem está pedindo). Para audiência, até 2 nomes separados por " / " (o 2º é quem acompanha)' },
       ...PROPS_AUDIENCIA,
       prioridade: { type: 'string', enum: ['baixa', 'media', 'alta'] }, descricao: { type: 'string' }, confirmar: CONFIRMAR,
@@ -171,6 +173,12 @@ export const FERRAMENTAS_ESCRITA: Ferramenta[] = [
         if (!cli) throw new Error('Cliente não encontrado.')
         clienteId = cli.id
       }
+      // Trabalho feito para o cliente (consultoria) só é gravado com o tempo gasto: as horas vão para o relatório.
+      let tempoConsultoria: ReturnType<typeof lerTempoDosArgumentos> | null = null
+      if (tipo === 'consultoria') {
+        tempoConsultoria = lerTempoDosArgumentos(args, dataInicio)
+        if (!tempoConsultoria.ok) throw new Error(`Consultoria precisa do tempo gasto, para entrar nas horas e no relatório do cliente. ${tempoConsultoria.erro} Informe minutos (ou horas+minutos, ou inicio+fim).`)
+      }
       const camposAud = tipo === 'audiencia' ? camposDaAudiencia(args) : {}
       const limite = tipo === 'audiencia' ? 2 : 1
       const responsavel = (texto(args.responsavel, 200) ?? ctx.nome).split(' / ').map(n => n.trim()).filter(Boolean).slice(0, limite).join(' / ')
@@ -179,6 +187,7 @@ export const FERRAMENTAS_ESCRITA: Ferramenta[] = [
       const resumo = {
         tipo, titulo, data_inicio: dataInicio, hora_inicio: hora, prazo_final: tipo === 'prazo' ? (dataOk(args.prazo_final) ?? dataInicio) : null,
         responsavel, prioridade, processo: processo ? `${processo.numero_processo ?? ''} ${processo.titulo ?? ''}`.trim() : null, descricao,
+        ...(tempoConsultoria?.ok ? { tempo: formatarTempo(tempoConsultoria.tempo.minutos), minutos: tempoConsultoria.tempo.minutos } : {}),
         ...camposAud,
       }
       if (args.confirmar !== true) return previa(resumo)
@@ -187,6 +196,18 @@ export const FERRAMENTAS_ESCRITA: Ferramenta[] = [
         prioridade, processo_id: processo?.id ?? null, cliente_id: clienteId, responsavel, ...camposAud,
       }).select('id').single()
       if (error) throw new Error(error.message)
+      if (tempoConsultoria?.ok && clienteId) {
+        const t = tempoConsultoria.tempo
+        const payloadHoras = createAgendaTimeEntryPayload({
+          agenda_item_id: criado.id, cliente_id: clienteId, processo_id: processo?.id ?? null, descricao_atividade: titulo, observacoes: marca(ctx.nome),
+          inicio_em: t.inicio_em, fim_em: t.fim_em, duracao_manual_minutos: t.duracao_manual_minutos, usa_duracao_manual: t.usa_duracao_manual, cobravel: true,
+        })
+        const { error: erroHoras } = await ctx.db.from('agenda_time_entries').insert({ ...payloadHoras, criado_por: ctx.userId }).select('id').single()
+        if (erroHoras) {
+          await ctx.db.from('agenda_items').delete().eq('id', criado.id) // sem as horas, não deixa a consultoria pela metade
+          throw new Error(`Não foi possível lançar as horas; nada foi gravado. ${erroHoras.message}`)
+        }
+      }
       sincronizarGoogleEmSegundoPlano()
       return { gravado: true, id: criado.id, ...resumo }
     },

@@ -82,3 +82,39 @@ describe('GET /api/relatorios/cliente: atividades (consultoria, reunião, atendi
     expect(dados.resumo.prazos_vencidos).toBe(0)
   })
 })
+
+describe('GET /api/relatorios/cliente: horas', () => {
+  const entrada = (extra: Record<string, unknown> = {}) => ({
+    id: 'h1', agenda_item_id: 'a1', processo_id: null, inicio_em: '2026-12-08T15:00:00+00:00',
+    descricao_atividade: 'Revisão das minutas', usa_duracao_manual: true, duracao_manual_minutos: 90, duracao_calculada_minutos: null, cobravel: true, ...extra,
+  })
+
+  it('lista as horas do cliente (com ou sem processo) e soma o total em minutos', async () => {
+    tabelas.agenda_items = [{ id: 'a1', titulo: 'Consultoria', tipo: 'consultoria', status: 'concluido', data_inicio: '2026-12-08', processo_id: null }]
+    tabelas.agenda_time_entries = [entrada(), entrada({ id: 'h2', agenda_item_id: 'a9', usa_duracao_manual: false, duracao_manual_minutos: null, duracao_calculada_minutos: 30 })]
+    const dados = await (await GET(pedido())).json()
+    expect(dados.horas.total_minutos).toBe(120)
+    expect(dados.horas.itens).toHaveLength(2)
+    expect(dados.horas.itens[0]).toMatchObject({ id: 'h1', minutos: 90, descricao: 'Revisão das minutas' })
+    const doCliente = filtros.find(f => f.tabela === 'agenda_time_entries' && f.passo === 'eq' && f.args[0] === 'cliente_id')
+    expect(doCliente?.args[1]).toBe('c1')
+  })
+
+  it('marca a atividade que ainda não tem horas lançadas', async () => {
+    tabelas.agenda_items = [
+      { id: 'a1', titulo: 'Consultoria A', tipo: 'consultoria', status: 'concluido', data_inicio: '2026-12-08', processo_id: null },
+      { id: 'a2', titulo: 'Reunião B', tipo: 'reuniao', status: 'concluido', data_inicio: '2026-12-07', processo_id: null },
+    ]
+    tabelas.agenda_time_entries = [entrada()]
+    const dados = await (await GET(pedido())).json()
+    const porId = Object.fromEntries(dados.atividades.map((a: { id: string; sem_horas: boolean }) => [a.id, a.sem_horas]))
+    expect(porId).toEqual({ a1: false, a2: true })
+  })
+
+  it('não expõe valor em dinheiro das horas', async () => {
+    tabelas.agenda_items = []
+    tabelas.agenda_time_entries = [{ ...entrada(), valor_hora: 500, valor_total: 750 }]
+    const dados = await (await GET(pedido())).json()
+    expect(JSON.stringify(dados.horas)).not.toMatch(/valor_hora|valor_total|750/)
+  })
+})
