@@ -254,7 +254,7 @@ export interface Prazo {
 
 // ─── Andamentos do Processo ───────────────────────────────────────────────────
 
-export type AndamentoOrigem = 'manual' | 'tribunal' | 'publicacao' | 'sistema' | 'aurora'
+export type AndamentoOrigem = 'manual' | 'tribunal' | 'publicacao' | 'sistema' | 'aurora' | 'importacao'
 
 export type AndamentoTipo =
   | 'peticao'
@@ -281,6 +281,11 @@ export interface ProcessoAndamento {
   criado_por: string
   created_at: string
   updated_at: string
+  // Importação do EasyJur (opcionais: só existem depois da migração e só nos importados)
+  easyjur_id?: string | null
+  easyjur_status_leitura?: 'LIDO' | 'PENDENTE' | null
+  easyjur_lido_em?: string | null
+  easyjur_responsavel?: string | null
   responsavel?: Profile | null
   criado_por_profile?: Profile | null
 }
