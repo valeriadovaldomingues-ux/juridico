@@ -38,7 +38,7 @@ const PROPS_AUDIENCIA = {
 }
 
 const AREAS = ['civil', 'trabalhista', 'criminal', 'tributario', 'previdenciario', 'administrativo', 'familia', 'empresarial', 'outro'] as const
-const TIPOS_AGENDA = ['tarefa', 'prazo', 'audiencia', 'evento'] as const
+const TIPOS_AGENDA = ['tarefa', 'prazo', 'audiencia', 'evento', 'consultoria'] as const
 const TIPOS_ANDAMENTO = ['peticao', 'decisao', 'despacho', 'audiencia', 'prazo', 'publicacao', 'juntada', 'contato_cliente', 'observacao', 'documento', 'outro'] as const
 
 // Tempo gasto a partir dos argumentos da ferramenta: `inicio`+`fim`, ou `horas`+`minutos`, ou só `minutos` (90 vira 1h30).
@@ -135,12 +135,13 @@ export const FERRAMENTAS_ESCRITA: Ferramenta[] = [
   },
   {
         name: 'criar_compromisso',
-    description: 'Cria um compromisso na agenda (tarefa, prazo, audiência ou evento), opcionalmente ligado a um processo. Duas etapas: sem confirmar=true só mostra o resumo.',
+    description: 'Cria um compromisso na agenda (tarefa, prazo, audiência, evento ou consultoria), opcionalmente ligado a um processo. CONSULTORIA sem processo (qualquer área) é criada aqui, com tipo consultoria e cliente_id, e NÃO como processo; o tempo gasto vai em lancar_horas. Duas etapas: sem confirmar=true só mostra o resumo.',
     inputSchema: { type: 'object', properties: {
       titulo: { type: 'string', description: 'SÓ a descrição do ato (ex.: "Protocolar contestação e documentos"). NÃO repita tipo, cliente, partes nem nº do processo: ao ir para o Google Agenda o sistema já monta "TIPO - CLIENTE x PARTE - Nº - ato"' }, tipo: { type: 'string', enum: [...TIPOS_AGENDA] },
       data_inicio: { type: 'string', description: 'AAAA-MM-DD' }, hora_inicio: { type: 'string', description: 'HH:MM (opcional)' },
       prazo_final: { type: 'string', description: 'AAAA-MM-DD (para prazos; padrão = data_inicio)' },
       processo_id: { type: 'string', description: 'Id do processo (OBRIGATÓRIO para audiência; opcional nos demais)' },
+      cliente_id: { type: 'string', description: 'Id do cliente (de buscar_clientes). OBRIGATÓRIO para consultoria sem processo; nos demais, o cliente vem do processo' },
       responsavel: { type: 'string', description: 'Nome (padrão: quem está pedindo). Para audiência, até 2 nomes separados por " / " (o 2º é quem acompanha)' },
       ...PROPS_AUDIENCIA,
       prioridade: { type: 'string', enum: ['baixa', 'media', 'alta'] }, descricao: { type: 'string' }, confirmar: CONFIRMAR,
@@ -149,7 +150,7 @@ export const FERRAMENTAS_ESCRITA: Ferramenta[] = [
       const titulo = texto(args.titulo, 300)
       const tipo = TIPOS_AGENDA.find(t => t === args.tipo)
       const dataInicio = dataOk(args.data_inicio)
-      if (!titulo || !tipo || !dataInicio) throw new Error('Informe título, tipo (tarefa, prazo, audiencia ou evento) e data_inicio (AAAA-MM-DD).')
+      if (!titulo || !tipo || !dataInicio) throw new Error('Informe título, tipo (tarefa, prazo, audiencia, evento ou consultoria) e data_inicio (AAAA-MM-DD).')
       const hora = horaOk(args.hora_inicio)
       let processo: { id: string; numero_processo: string | null; titulo: string | null; cliente_id: string | null } | null = null
       if (args.processo_id) {
@@ -161,6 +162,15 @@ export const FERRAMENTAS_ESCRITA: Ferramenta[] = [
       }
       const erroProcesso = erroProcessoDaAudiencia(tipo, processo?.id)
       if (erroProcesso) throw new Error(`${erroProcesso} Informe processo_id (use buscar_processos).`)
+      // Consultoria não é processo: sem processo, fica na Agenda ligada direto ao cliente.
+      let clienteId: string | null = processo?.cliente_id ?? null
+      if (tipo === 'consultoria' && !processo) {
+        const idCliente = String(args.cliente_id ?? '')
+        if (!UUID.test(idCliente)) throw new Error('Consultoria sem processo precisa do cliente: informe cliente_id (use buscar_clientes).')
+        const { data: cli } = await ctx.db.from('clientes').select('id, nome').eq('id', idCliente).maybeSingle()
+        if (!cli) throw new Error('Cliente não encontrado.')
+        clienteId = cli.id
+      }
       const camposAud = tipo === 'audiencia' ? camposDaAudiencia(args) : {}
       const limite = tipo === 'audiencia' ? 2 : 1
       const responsavel = (texto(args.responsavel, 200) ?? ctx.nome).split(' / ').map(n => n.trim()).filter(Boolean).slice(0, limite).join(' / ')
@@ -174,7 +184,7 @@ export const FERRAMENTAS_ESCRITA: Ferramenta[] = [
       if (args.confirmar !== true) return previa(resumo)
       const { data: criado, error } = await ctx.db.from('agenda_items').insert({
         titulo, descricao, tipo, status: 'pendente', data_inicio: dataInicio, hora_inicio: hora, prazo_final: resumo.prazo_final,
-        prioridade, processo_id: processo?.id ?? null, cliente_id: processo?.cliente_id ?? null, responsavel, ...camposAud,
+        prioridade, processo_id: processo?.id ?? null, cliente_id: clienteId, responsavel, ...camposAud,
       }).select('id').single()
       if (error) throw new Error(error.message)
       sincronizarGoogleEmSegundoPlano()
@@ -325,7 +335,7 @@ export const FERRAMENTAS_ESCRITA: Ferramenta[] = [
       if (!UUID.test(id)) throw new Error('Id de compromisso inválido.')
       const novo: Record<string, unknown> = {}
       const t = texto(args.titulo, 300); if (t) novo.titulo = t
-      if (args.tipo !== undefined) { const tp = TIPOS_AGENDA.find(x => x === args.tipo); if (!tp) throw new Error('tipo inválido (tarefa, prazo, audiencia ou evento).'); novo.tipo = tp }
+      if (args.tipo !== undefined) { const tp = TIPOS_AGENDA.find(x => x === args.tipo); if (!tp) throw new Error('tipo inválido (tarefa, prazo, audiencia, evento ou consultoria).'); novo.tipo = tp }
       if (args.data_inicio !== undefined) { const d = dataOk(args.data_inicio); if (!d) throw new Error('data_inicio: use AAAA-MM-DD.'); novo.data_inicio = d }
       if (args.hora_inicio !== undefined) { const h = horaOk(args.hora_inicio); if (!h) throw new Error('hora_inicio: use HH:MM.'); novo.hora_inicio = h }
       if (args.prazo_final !== undefined) { const d = dataOk(args.prazo_final); if (!d) throw new Error('prazo_final: use AAAA-MM-DD.'); novo.prazo_final = d }
