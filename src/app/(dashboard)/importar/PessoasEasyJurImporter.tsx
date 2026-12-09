@@ -19,8 +19,9 @@ const ROTULOS: Record<string, string> = {
   completar: 'Já cadastrados: só preenche o que estava vazio',
   ja_completo: 'Já cadastrados e completos (nada a fazer)',
   ambigua: 'Ambíguos (mais de um cadastro com o mesmo nome): não são mexidos',
+  orgao_judiciario: 'Órgãos do Judiciário (vara, juízo, juizado, tribunal etc.): não são pessoas, ficam de fora',
 }
-const ORDEM = ['novo', 'completar', 'ja_completo', 'ambigua']
+const ORDEM = ['novo', 'completar', 'ja_completo', 'ambigua', 'orgao_judiciario']
 const TIPOS: Record<string, string> = {
   cliente: 'Cliente',
   parte_contraria: 'Parte Contrária',
@@ -135,6 +136,7 @@ export default function PessoasEasyJurImporter() {
   }
 
   const naoMexidos = simulacao?.itens.filter(i => i.classe === 'ambigua') ?? []
+  const orgaos = simulacao?.itens.filter(i => i.classe === 'orgao_judiciario') ?? []
 
   return (
     <div className="space-y-4">
@@ -145,6 +147,7 @@ export default function PessoasEasyJurImporter() {
             <p className="font-semibold text-[#1a1d23]">Pessoas do EasyJur (somente sócios)</p>
             <p>Escolha o arquivo CSV de pessoas exportado do EasyJur. Primeiro o sistema <strong>simula</strong>: compara com os clientes cadastrados e mostra o resultado, sem gravar nada.</p>
             <p>O tipo segue o rótulo do EasyJur: Cliente entra como cliente; Parte Adversa e Advogado Adverso como parte contrária; sem rótulo, juiz, colaborador e outros como comercial (fora da lista de clientes). O rótulo original fica em etiquetas.</p>
+            <p>Varas, juízos, juizados, unidades jurisdicionais, tribunais e comarcas <strong>não são pessoas</strong>: ficam de fora da importação.</p>
             <p>Quem já está cadastrado nunca é sobrescrito: só se preenche o que estava vazio.</p>
           </div>
         </div>
@@ -199,6 +202,14 @@ export default function PessoasEasyJurImporter() {
             </div>
           )}
           <div className="flex gap-2 flex-wrap">
+            {orgaos.length > 0 && (
+              <button
+                onClick={() => baixarCsv('orgaos-do-judiciario-fora-da-importacao.csv', orgaos)}
+                className="inline-flex items-center gap-2 rounded-lg border border-[#e5e7eb] px-3 py-2 text-sm hover:bg-[#f9fafb]"
+              >
+                <Download size={14} /> Baixar a lista dos órgãos que ficam de fora ({orgaos.length})
+              </button>
+            )}
             {naoMexidos.length > 0 && (
               <button
                 onClick={() => baixarCsv('pessoas-nao-mexidas.csv', naoMexidos)}

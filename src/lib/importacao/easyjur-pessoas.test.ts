@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  classificar, formatarDocumento, lerCsvPessoas, normalizarNome, paraCliente, tipoContatoDe, unificar,
+  classificar, ehOrgaoJudiciario, formatarDocumento, lerCsvPessoas, normalizarNome, paraCliente, tipoContatoDe, unificar,
   type ClienteExistente, type PessoaEasyJur,
 } from './easyjur-pessoas'
 
@@ -172,5 +172,54 @@ describe('lerCsvPessoas', () => {
   })
   it('arquivo sem a coluna Nome não é de pessoas', () => {
     expect(lerCsvPessoas('Id;Titulo\r\n1;x\r\n')).toEqual([])
+  })
+})
+
+describe('órgãos do Judiciário não são pessoas', () => {
+  it.each([
+    '1a. VARA DO TRABALHO DE BETIM',
+    '9ª VARA CÍVEL DA COMARCA DE BELO HORIZONTE',
+    '5ª VARA FEDERAL DE EXECUÇÃO FISCAL DO AMAZONAS',
+    'VARA DE REGISTROS PÚBLICOS',
+    '1º JUIZADO ESPECIAL CIVEL DA COMARCA DE CONGONHAS',
+    'JUIZADO ESPECIAL',
+    '2ª UNIDADE JURISDICIONAL CÍVEL DE BELO HORIZONTE',
+    '1ª UNIDADE JURISDICIONAL CÍVEL',
+    'JUÍZO DA 3ª VARA',
+    'Juízo de Direito de Contagem',
+    '5ª CAMARA CIVEL DO TRIBUNAL DE JUSTIÇA DE MINAS GERAIS',
+    'TRIBUNAL REGIONAL DO TRABALHO DA 3ª REGIÃO',
+    '2ª TURMA RECURSAL DOS JUIZADOS ESPECIAIS',
+    'FORUM LAFAYETE',
+    'FORO CENTRAL CÍVEL',
+    'CEJUSC DE BELO HORIZONTE',
+  ])('%s é órgão', nome => expect(ehOrgaoJudiciario(nome)).toBe(true))
+
+  it.each([
+    'João Câmara da Silva',
+    'Câmara Municipal de Teófilo Otoni',
+    'COMISSÃO DE FORMATURA DO CURSO DE ODONTOLOGIA DA FACULDADE PROMOVE TURMA NOITE',
+    'Maria Vara Nascimento Amaral',
+    'Forum Contabilidade Ltda',
+    'Guilherme Esch de Rueda',
+    'PROCURADORIA REGIONAL DO TRABALHO EM BELO HORIZONTE',
+    'CARTORIO GOIANA',
+    'STAR IMPORTAÇÃO E DISTRIBUIÇÃO LTDA.',
+    '',
+  ])('%s continua sendo pessoa', nome => expect(ehOrgaoJudiciario(nome)).toBe(false))
+
+  it('fica fora da importação: não é novo, não completa cadastro e aparece no relatório', () => {
+    const r = classificar(
+      [pessoa({ nome: '40ª VARA DO TRABALHO DE BELO HORIZONTE', tipoPessoa: '|Juiz' }), pessoa({ id: '2', nome: 'Fulano Novo', cpf: '44858981649' })],
+      [existente({ nome: '40ª VARA DO TRABALHO DE BELO HORIZONTE' })], LOTE,
+    )
+    expect(r[0].classe).toBe('orgao_judiciario')
+    expect(r[0].existenteId).toBeNull()
+    expect(r[0].patch).toBeUndefined()
+    expect(r[1].classe).toBe('novo')
+  })
+
+  it('unificar não junta órgão com pessoa', () => {
+    expect(unificar([pessoa({ id: '1', nome: '1ª VARA CÍVEL' }), pessoa({ id: '2', nome: '1ª Vara Cível' })]).pessoas).toHaveLength(1)
   })
 })

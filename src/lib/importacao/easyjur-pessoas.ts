@@ -9,6 +9,8 @@
 //  - mesmo nome com documento diferente é outra pessoa (homônimo): entra como nova;
 //  - nome repetido em mais de um cadastro existente é "ambígua": não mexe e não duplica;
 //  - aniversário só vale para cliente (não gerar aviso de aniversário de parte contrária ou juiz);
+//  - órgãos do Judiciário (vara, juízo, juizado, unidade jurisdicional, tribunal, comarca, câmara cível, turma recursal, fórum)
+//    NÃO são pessoas: ficam fora da importação (pedido da Valéria, 09/12/2026);
 //  - classificar é função pura: a rota lê o banco e grava.
 
 import Papa from 'papaparse'
@@ -78,7 +80,7 @@ export interface ClienteNovo {
   tags: string[]
 }
 
-export type ClasseImportacaoPessoa = 'novo' | 'completar' | 'ja_completo' | 'ambigua'
+export type ClasseImportacaoPessoa = 'novo' | 'completar' | 'ja_completo' | 'ambigua' | 'orgao_judiciario'
 
 export interface ClassificacaoPessoa {
   pessoa: PessoaEasyJur
@@ -122,6 +124,35 @@ export function normalizarNome(valor: string): string {
     .replace(/\s+/g, ' ')
     .replace(/[^A-Z0-9 ]/g, '')
     .trim()
+}
+
+
+// ── Órgãos do Judiciário ─────────────────────────────────────────────────────
+// Detecção por palavra inteira e, nos termos que também aparecem em sobrenome ou razão social
+// (vara, câmara, foro, comarca), só com o contexto que identifica o órgão. Quem tem rótulo "Juiz" mas
+// o nome de uma pessoa (juiz de verdade) NÃO é tratado como órgão.
+const PADROES_ORGAO: RegExp[] = [
+  /^\d*\s*[AO]?\.?\s*VARAS?\b/,
+  /\bVARAS? (DO|DA|DE|DOS|DAS|CIVEL|CIVEIS|CRIMINAL|FEDERAL|UNICA|ESPECIAL|EMPRESARIAL|FAMILIA|FAZENDA)\b/,
+  /\bJUIZO\b/,
+  /\bJUIZADOS? ESPECIAIS?\b/,
+  /^JUIZADO\b/,
+  /\bUNIDADES? JURISDICIONAIS?\b|\bUNIDADES? JURISDICIONAL\b/,
+  /\bTRIBUNAL\b|\bTRIBUNAIS\b/,
+  /\bCOMARCA DE\b/,
+  /\bCAMARAS? (CIVEL|CIVEIS|CRIMINAL|CRIMINAIS|REUNIDAS|ESPECIAL|DO TRABALHO)\b/,
+  /\bTURMAS? RECURSAIS?\b/,
+  /^FORUM (DE|DA|DO|LAFAYETE|CIVEL|CRIMINAL|TRABALHISTA|CENTRAL)\b|^FORO (DE|DA|DO|CENTRAL)\b|\bFORO CENTRAL\b/,
+  /\bCEJUSC\b/,
+]
+
+export function ehOrgaoJudiciario(nome: string): boolean {
+  const n = normalizarNomeComEspacos(nome)
+  return n !== '' && PADROES_ORGAO.some(p => p.test(n))
+}
+
+function normalizarNomeComEspacos(valor: string): string {
+  return (valor ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim()
 }
 
 const digitos = (v: string | null | undefined) => (v ?? '').replace(/\D/g, '')
@@ -350,6 +381,9 @@ export function classificar(pessoas: PessoaEasyJur[], existentes: ClienteExisten
   const reivindicados = new Set<string>()
 
   return pessoas.map((pessoa): ClassificacaoPessoa => {
+    if (ehOrgaoJudiciario(pessoa.nome)) {
+      return { pessoa, classe: 'orgao_judiciario', detalhe: 'Órgão do Judiciário (vara, juízo, tribunal etc.): não é pessoa, fica fora da importação.', existenteId: null }
+    }
     const doc = docDe(pessoa)
     let alvo: ClienteExistente | null = null
     let motivo = ''
