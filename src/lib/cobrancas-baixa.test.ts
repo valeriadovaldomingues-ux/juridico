@@ -167,6 +167,38 @@ describe('aviso (webhook) do Inter: não confia no conteúdo, só dispara a cons
     expect(l.mocks.findCobrancaByInterId.mock.calls.length).toBeLessThanOrEqual(50)
   })
 
+  it('falha na consulta também conta para a trava: avisos repetidos não martelam o banco', async () => {
+    const l = loja(boleto())
+    const consulta = vi.fn(async () => { throw new Error('Inter indisponível') })
+    await pedido(l, [{ codigoSolicitacao: 'inter-1' }], consulta as never).resultado
+    await pedido(l, [{ codigoSolicitacao: 'inter-1', id: 'outro' }], consulta as never).resultado
+    expect(consulta).toHaveBeenCalledTimes(1)
+  })
+
+  it('a resposta é sempre a mesma: não revela se o boleto existe', async () => {
+    const l = loja(boleto())
+    const existe = await pedido(l, [{ codigoSolicitacao: 'inter-1' }]).resultado
+    const naoExiste = await pedido(l, [{ codigoSolicitacao: 'nao-existe' }]).resultado
+    expect(existe).toEqual(naoExiste)
+  })
+
+  it('com segredo configurado, aviso sem o segredo é recusado antes de tocar no banco', async () => {
+    const l = loja(boleto())
+    const consulta = vi.fn()
+    const r = await handleInterWebhookAction({ store: l.store, rawBody: JSON.stringify([{ codigoSolicitacao: 'inter-1' }]), headers: {}, secret: 'segredo', inter: { getInterCharge: consulta } as never })
+    expect(r).toMatchObject({ ok: false, status: 401 })
+    expect(l.mocks.findCobrancaByInterId).not.toHaveBeenCalled()
+    expect(consulta).not.toHaveBeenCalled()
+  })
+
+  it('com segredo configurado, aceita o segredo enviado no cabeçalho', async () => {
+    const l = loja(boleto())
+    const consulta = vi.fn(async () => resposta({ situacao: 'ATRASADO' }))
+    const r = await handleInterWebhookAction({ store: l.store, rawBody: JSON.stringify([{ codigoSolicitacao: 'inter-1' }]), headers: { 'x-inter-webhook-secret': 'segredo' }, secret: 'segredo', inter: { getInterCharge: consulta } as never })
+    expect(r.ok).toBe(true)
+    expect(consulta).toHaveBeenCalledTimes(1)
+  })
+
   it('corpo acima do limite é recusado e JSON inválido dá 400', async () => {
     const l = loja(boleto())
     const grande = await handleInterWebhookAction({ store: l.store, rawBody: 'x'.repeat(300 * 1024), headers: {}, inter: { getInterCharge: vi.fn() } as never })

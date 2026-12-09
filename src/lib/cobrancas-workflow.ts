@@ -618,7 +618,8 @@ export async function syncInterCobrancaAction(input: {
     const message = error instanceof Error ? sanitizeInterError(error.message) : 'Falha desconhecida ao sincronizar no Inter.'
     // O boleto não muda; só anota que o banco não respondeu, para aparecer na tela e na próxima conferência.
     try {
-      await input.store.updateCharge(cobranca.id, { ultima_falha_inter: message, ultima_falha_inter_em: new Date().toISOString() })
+      const agora = new Date().toISOString()
+      await input.store.updateCharge(cobranca.id, { ultima_consulta_inter_em: agora, ultima_falha_inter: message, ultima_falha_inter_em: agora })
     } catch { /* a falha já vai para o registro abaixo */ }
     await input.store.insertLog({
       cobranca_id: cobranca.id,
@@ -762,7 +763,13 @@ export async function handleInterWebhookAction(input: {
   rawBody: string
   headers: WebhookHeadersLike | Record<string, string | null | undefined>
   inter: Pick<InterGateway, 'getInterCharge'>
-}): Promise<ActionResult<{ ok: true; processados: number; ignorados: number; duplicados: number }>> {
+  /** Se configurado (INTER_WEBHOOK_SECRET), o aviso precisa trazer o mesmo segredo no cabeçalho x-inter-webhook-secret. */
+  secret?: string | null
+}): Promise<ActionResult<{ ok: true }>> {
+  if (input.secret) {
+    const recebido = headerValue(input.headers, 'x-inter-webhook-secret') ?? ''
+    if (!safeCompareSecret(recebido, input.secret)) return fail('Nao autorizado.', 401)
+  }
   if (Buffer.byteLength(input.rawBody, 'utf8') > WEBHOOK_MAX_BYTES) {
     return fail('Payload excede o limite permitido.', 413)
   }
@@ -779,15 +786,14 @@ export async function handleInterWebhookAction(input: {
     .slice(0, WEBHOOK_MAX_ITEMS)
 
   const headerPayload = sanitizeWebhookHeaders(input.headers)
-  const resumo = { ok: true as const, processados: 0, ignorados: 0, duplicados: 0 }
 
   for (const item of itens) {
     const parsed = await handleInterWebhook(item)
-    if (!parsed.interCobrancaId) { resumo.ignorados += 1; continue }
+    if (!parsed.interCobrancaId) continue
 
     // Só interessa boleto que existe e ainda está em aberto; o resto não é gravado nem consultado.
     const cobranca = await input.store.findCobrancaByInterId(parsed.interCobrancaId)
-    if (!cobranca) { resumo.ignorados += 1; continue }
+    if (!cobranca) continue
 
     const eventId = String(
       item.id ?? item.eventId ?? item.codigoNotificacao ??
@@ -801,7 +807,7 @@ export async function handleInterWebhookAction(input: {
       payload: item,
       headers: headerPayload,
     })
-    if (webhookEvent.duplicate) { resumo.duplicados += 1; continue }
+    if (webhookEvent.duplicate) continue
 
     const ultima = cobranca.ultima_consulta_inter_em ? Date.parse(cobranca.ultima_consulta_inter_em) : 0
     const emAberto = cobranca.status !== 'paga' && cobranca.status !== 'cancelada'
@@ -828,10 +834,10 @@ export async function handleInterWebhookAction(input: {
       processed_at: new Date().toISOString(),
       ...(processingError ? { processing_error: processingError } : {}),
     })
-    resumo.processados += 1
   }
 
-  return ok(200, resumo)
+  // Resposta sempre igual: quem não tem acesso não descobre quais boletos existem.
+  return ok(200, { ok: true })
 }
 
 export function safeCompareSecret(received: string, expected: string) {
