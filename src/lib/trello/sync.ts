@@ -55,7 +55,7 @@ export async function liberarSincronizacoesTravadas(
 
 // ─── Sync principal ───────────────────────────────────────────────────────────
 
-type ExistenteParaSync = { status: string; responsavel_id: string | null; trello_list_id: string | null; trello_member_id: string | null; updated_at: string | null }
+type ExistenteParaSync = { status: string; responsavel_id: string | null; trello_list_id: string | null; trello_member_id: string | null; updated_at: string | null; trello_lista_vista?: string | null }
 
 /** Campos do card existente que o sync pode gravar, conforme o que mudou no Trello (ver o comentário no ponto de uso). */
 export function camposDoTrello(
@@ -70,16 +70,19 @@ export function camposDoTrello(
   posLista: number | null,
 ): Record<string, unknown> {
   const ex = t.existente
-  const listaMudou = !!ex && ex.trello_list_id !== t.card.idList
+  // Preenchida quando o cartão foi movido de lista no PEDV: é a lista em que ele continua no Trello.
+  const listaVista = ex?.trello_lista_vista ?? null
+  const listaMudou = !!ex && (listaVista ?? ex.trello_list_id) !== t.card.idList
   const membroMudou = !!ex && (ex.trello_member_id ?? null) !== (t.firstMemberId ?? null)
   const trelloMaisNovo = !!t.card.dateLastActivity && !!ex?.updated_at && Date.parse(t.card.dateLastActivity) > Date.parse(ex.updated_at)
 
-  // Sempre: o que é do Trello (lista de origem, posição e membro).
-  const campos: Record<string, unknown> = {
-    trello_member_id: t.firstMemberId,
-    trello_list_id: t.card.idList,
-    trello_list_nome: t.listaNome,
-    trello_list_pos: posLista,
+  // Sempre: o que é do Trello (membro e, se o cartão não foi movido no PEDV, lista de origem e posição).
+  const campos: Record<string, unknown> = { trello_member_id: t.firstMemberId }
+  if (!listaVista || listaMudou || forcar) {
+    campos.trello_list_id = t.card.idList
+    campos.trello_list_nome = t.listaNome
+    campos.trello_list_pos = posLista
+    if (listaVista) campos.trello_lista_vista = null
   }
   // Concluído no PEDV não volta a aberto só porque alguém apertou "Atualizar do Trello": só se o cartão mudou lá.
   const manterConcluido = ex?.status === 'concluido' && !listaMudou && !membroMudou
@@ -247,7 +250,7 @@ export async function syncTrelloBoard(
       existente?: CardExistente
     }
     const trabalhos: TrabalhoCard[] = []
-    type CardExistente = { id: string; status: string; responsavel_id: string | null; trello_list_id: string | null; trello_member_id: string | null; updated_at: string | null }
+    type CardExistente = ExistenteParaSync & { id: string }
 
     for (const card of cards) {
       if (card.closed) { ignorados++; continue }
@@ -290,7 +293,7 @@ export async function syncTrelloBoard(
     await emLotes(trabalhos, 15, async t => {
       const { data: existing } = await supabase
         .from('kanban_tasks')
-        .select('id, status, responsavel_id, trello_list_id, trello_member_id, updated_at')
+        .select('id, status, responsavel_id, trello_list_id, trello_member_id, updated_at, trello_lista_vista')
         .eq('origem', 'trello')
         .eq('origem_id', t.card.id)
         .maybeSingle()

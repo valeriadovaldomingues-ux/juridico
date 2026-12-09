@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { apiGuard } from '@/lib/auth/api-guard'
 import { calculateSimpleSLA } from '@/lib/kanban-sla'
+import { camposDoDestino } from '@/lib/kanban/destino-cartao'
 
 const ALLOWED: import('@/types').UserRole[] = ['estagiario', 'comercial', 'administrativo', 'advogado', 'gerente', 'socio']
 
@@ -22,7 +23,7 @@ export async function PATCH(
   // Busca estado atual para registrar histórico e recalcular SLA
   const { data: current } = await supabase
     .from('kanban_tasks')
-    .select('status, responsavel_id, tipo, origem, data, prioridade, sla_due_at, created_at, arquivado')
+    .select('status, responsavel_id, tipo, origem, data, prioridade, sla_due_at, created_at, arquivado, trello_list_id, trello_lista_vista')
     .eq('id', id)
     .single()
 
@@ -35,6 +36,29 @@ export async function PATCH(
   ]
   for (const f of allowedFields) {
     if (f in body) updates[f] = body[f]
+  }
+
+  // Arrastado para uma lista do quadro ou para "Sem responsável" (para uma pessoa basta o responsavel_id).
+  if (typeof body.destino_coluna === 'string') {
+    const { trello_list_id } = camposDoDestino(body.destino_coluna)
+    // Cartão do Trello: guarda a lista em que ele está lá, para a sincronização não desfazer a mudança.
+    const listaNoTrello = current?.origem === 'trello' ? current.trello_lista_vista ?? current.trello_list_id : null
+    updates.responsavel_id = null
+    if (trello_list_id) {
+      const { data: lista } = await supabase
+        .from('trello_list_mappings')
+        .select('trello_list_id, trello_list_name, posicao')
+        .eq('trello_list_id', trello_list_id)
+        .maybeSingle()
+      if (!lista) return NextResponse.json({ error: 'Lista não encontrada' }, { status: 400 })
+      updates.trello_list_id   = trello_list_id
+      updates.trello_list_nome = lista.trello_list_name
+      updates.trello_list_pos  = lista.posicao
+      updates.trello_lista_vista = trello_list_id === listaNoTrello ? null : listaNoTrello
+    } else {
+      updates.trello_list_nome   = null
+      updates.trello_lista_vista = listaNoTrello
+    }
   }
 
   // Arquivar/restaurar: mantém arquivado_em/arquivado_por consistentes
@@ -79,11 +103,11 @@ export async function PATCH(
 
   // Registrar histórico de movimentação
   const statusMudou      = body.status && current?.status !== body.status
-  const responsavelMudou = 'responsavel_id' in body && current?.responsavel_id !== body.responsavel_id
+  const responsavelMudou = 'responsavel_id' in updates && current?.responsavel_id !== updates.responsavel_id
 
   // Detectar edição de outros campos (titulo, descricao, prioridade, data, etc.)
   const camposEdicao = ['titulo', 'descricao', 'prioridade', 'data', 'area_juridica', 'pendencia_motivo']
-  const outrosCamposMudaram = camposEdicao.some(f => f in body)
+  const outrosCamposMudaram = camposEdicao.some(f => f in body) || 'destino_coluna' in body
 
   const acao = arquivadoMudou                  ? (body.arquivado ? 'arquivamento' : 'restauracao')
              : statusMudou && responsavelMudou ? 'status_responsavel'
@@ -100,7 +124,7 @@ export async function PATCH(
       de_status:           statusMudou ? current?.status : null,
       para_status:         statusMudou ? body.status : null,
       de_responsavel_id:   responsavelMudou ? current?.responsavel_id : null,
-      para_responsavel_id: responsavelMudou ? body.responsavel_id : null,
+      para_responsavel_id: responsavelMudou ? updates.responsavel_id : null,
     })
   }
 

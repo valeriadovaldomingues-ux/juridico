@@ -314,3 +314,25 @@ describe('camposDoTrello: regra por campo entre PEDV e Trello', () => {
     expect(camposDoTrello({ ...base, existente: { ...concluido, trello_list_id: 'outra' } }, true, agora, null)).toMatchObject({ status: 'a_fazer' })
   })
 })
+
+describe('camposDoTrello: cartão movido de lista dentro do PEDV', () => {
+  const card = { name: 'T', desc: '', idList: 'list-origem', due: null, dateLastActivity: '2026-11-17T18:00:00Z' }
+  const base = { card, kanbanStatus: 'a_fazer', responsavelId: 'marcelo', firstMemberId: null, prioridade: 'media', data: null, listaNome: 'Origem' }
+  // No PEDV foi para "list-destino"; a última lista vista no Trello é "list-origem".
+  const movido = { status: 'a_fazer', responsavel_id: null, trello_list_id: 'list-destino', trello_member_id: null, updated_at: '2026-11-17T20:00:00Z', trello_lista_vista: 'list-origem' }
+  const agora = '2026-11-17T21:00:00Z'
+
+  it('Trello parado: a sincronização não devolve o cartão para a lista antiga', () => {
+    expect(camposDoTrello({ ...base, existente: movido }, false, agora, 3)).toEqual({ trello_member_id: null })
+  })
+
+  it('o cartão mudou de lista no Trello depois: o Trello vale e a marca sai', () => {
+    const c = camposDoTrello({ ...base, card: { ...card, idList: 'list-outra' }, existente: movido }, false, agora, 3)
+    expect(c).toMatchObject({ trello_list_id: 'list-outra', trello_lista_vista: null, responsavel_id: 'marcelo' })
+  })
+
+  it('"Atualizar do Trello" (forçar) continua mandando em tudo', () => {
+    const c = camposDoTrello({ ...base, existente: movido }, true, agora, 3)
+    expect(c).toMatchObject({ trello_list_id: 'list-origem', trello_lista_vista: null, responsavel_id: 'marcelo' })
+  })
+})

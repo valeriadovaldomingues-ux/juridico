@@ -28,23 +28,15 @@ export function separarConcluidos(tasks: KanbanTask[], lista: ListaMapeada | nul
 
 export type SoltarNoQuadro =
   | { tipo: 'concluir' }
-  | { tipo: 'reabrir'; status: KanbanStatus; responsavelId: string }
-  | { tipo: 'aviso'; texto: string }
+  | { tipo: 'reabrir'; status: KanbanStatus; destino: string }
   | { tipo: 'nada' }
   | { tipo: 'normal' }
 
-export const AVISO_REABRIR = 'Para reabrir um cartão concluído, solte na coluna de uma pessoa ou troque o status no próprio cartão.'
-export const AVISO_LISTA = 'Essa coluna é uma lista do Trello: arrastando por aqui só dá para mandar para uma pessoa ou para CONCLUÍDOS.'
-
-/** O que fazer quando `task` é solta na coluna `destino`. "normal" = regra de sempre (ordenar ou trocar o responsável). */
-export function aoSoltar(task: KanbanTask, destino: string, lista: ListaMapeada | null, pessoas: string[]): SoltarNoQuadro {
-  const origem = colunaNaTela(task, lista)
+/** O que fazer quando `task` é solta na coluna `destino`. Vale qualquer coluna; "normal" = mover ou reordenar. */
+export function aoSoltar(task: KanbanTask, destino: string, lista: ListaMapeada | null): SoltarNoQuadro {
   if (lista) {
     if (destino === colunaConcluidos(lista)) return task.status === 'concluido' ? { tipo: 'nada' } : { tipo: 'concluir' }
-    if (task.status === 'concluido') {
-      return pessoas.includes(destino) ? { tipo: 'reabrir', status: 'a_fazer', responsavelId: destino } : { tipo: 'aviso', texto: AVISO_REABRIR }
-    }
+    if (task.status === 'concluido') return { tipo: 'reabrir', status: 'a_fazer', destino }
   }
-  if (destino !== origem && !pessoas.includes(destino)) return { tipo: 'aviso', texto: AVISO_LISTA }
   return { tipo: 'normal' }
 }
