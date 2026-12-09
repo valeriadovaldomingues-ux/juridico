@@ -10,6 +10,7 @@ import {
   formatCurrencyBRL,
   formatDurationMinutes,
 } from '@/lib/agenda-time-entries'
+import { faltaLancarHoras } from '@/lib/agenda/horas-obrigatorias'
 
 export function TipoBadge({ tipo }: { tipo: AgendaItem['tipo'] }) {
   const cfg = TIPO_CFG[tipo]
@@ -99,6 +100,14 @@ export default function ItemRow({
             <span className="text-[11px] text-[var(--color-ink-3)]">{item.responsavel}</span>
           )}
         </div>
+
+        {faltaLancarHoras(item) && (
+          <div className="mt-2">
+            <span className="rounded-full border border-red-300 bg-red-50 px-2 py-0.5 text-[10px] font-semibold text-red-700">
+              Sem horas — lançar o tempo
+            </span>
+          </div>
+        )}
 
         {timeSummary.entryCount > 0 && (
           <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[10px] font-medium">

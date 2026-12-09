@@ -59,6 +59,8 @@ export interface AgendaForm {
   audiencia_tipo: string
   audiencia_modalidade: string
   audiencia_local: string
+  /** Tempo gasto digitado ao criar reunião, atendimento, ligação ou consultoria (ex.: 45, 1h30). Não é gravado no item. */
+  tempo: string
 }
 
 // ─── Visual config ────────────────────────────────────────────────────────────
@@ -178,7 +180,7 @@ export function emptyForm(defaults?: Partial<AgendaForm>): AgendaForm {
     data_inicio: toLocalISODate(new Date()), hora_inicio: '',
     data_fim: '', hora_fim: '', prazo_final: '',
     prioridade: 'media', processo_id: '', cliente_id: '', parte_contraria: '', responsavel: '',
-    audiencia_tipo: '', audiencia_modalidade: '', audiencia_local: '',
+    audiencia_tipo: '', audiencia_modalidade: '', audiencia_local: '', tempo: '',
     ...defaults,
   }
 }

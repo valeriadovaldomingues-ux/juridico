@@ -14,6 +14,7 @@ import {
 import AgendaModal from './AgendaModal'
 import PautaAudienciasButton from './PautaAudienciasButton'
 import { separarAnteriores } from '@/lib/agenda/anteriores'
+import { exigeHoras, lancamentoDoItem, lerMinutos } from '@/lib/agenda/horas-obrigatorias'
 import { ehAudienciaOuPericia, erroProcessoDaAudiencia, normalizarCamposAudiencia } from '@/lib/agenda/audiencia'
 import ListView  from './views/ListView'
 import DayView   from './views/DayView'
@@ -166,6 +167,7 @@ export default function AgendaPage({
       audiencia_tipo: item.audiencia_tipo ?? '',
       audiencia_modalidade: item.audiencia_modalidade ?? '',
       audiencia_local: item.audiencia_local ?? '',
+      tempo: '',
     })
     setModalOpen(true)
   }
@@ -174,6 +176,12 @@ export default function AgendaPage({
     if (!form.titulo.trim() || !form.data_inicio) return
     const erroProcesso = erroProcessoDaAudiencia(form.tipo, form.processo_id)
     if (erroProcesso) { setFeedback({ type: 'error', message: erroProcesso }); return }
+    // Reunião, atendimento, ligação e consultoria novos só são criados com o tempo gasto.
+    const minutosNovo = !editId && exigeHoras(form.tipo) ? lerMinutos(form.tempo) : null
+    if (!editId && exigeHoras(form.tipo) && minutosNovo === null) {
+      setFeedback({ type: 'error', message: 'Informe o tempo gasto (ex.: 45, 1h30) para criar este item.' })
+      return
+    }
     setSaving(true)
 
     const payload = {
@@ -211,7 +219,13 @@ export default function AgendaPage({
         .insert(payload)
         .select('*, processo:processos(titulo), cliente:clientes(nome)')
         .single()
-      if (data) setItems(prev => [...prev, data as AgendaItem])
+      if (data) {
+        setItems(prev => [...prev, data as AgendaItem])
+        if (minutosNovo !== null) {
+          const salvo = await handleUpsertTimeEntry(null, lancamentoDoItem(data as AgendaItem, minutosNovo))
+          if (!salvo) setFeedback({ type: 'error', message: 'O item foi criado, mas o tempo não foi gravado. Abra o item e lance as horas (ele fica sinalizado em vermelho).' })
+        }
+      }
     }
 
     setSaving(false)
