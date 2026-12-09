@@ -47,8 +47,16 @@ const CELIO_FINANCEIRO: AcessoUsuario = {
   rotasLiberadas: ['/financeiro', '/dashboard', '/agenda', '/clientes', '/processos', '/ferramentas-pdf'],
 }
 
+// Luana (administrativo): continua no modo restrito, mais Dashboard, Processos e Clientes (pedido da Valéria em 09/12/2026).
+const LUANA_PROCESSOS_CLIENTES: AcessoUsuario = {
+  liberadoDoModoRestrito: false,
+  rotasBloqueadas: [],
+  rotasLiberadas: ['/dashboard', '/processos', '/clientes'],
+}
+
 export const ACESSO_POR_USUARIO: Readonly<Record<string, AcessoUsuario>> = {
   '3baf1f52-4950-4a1e-937a-126ce0fa1e34': CELIO_FINANCEIRO, // Célio Costa
+  '8edfc145-35ff-4c30-bb86-f968d18d8349': LUANA_PROCESSOS_CLIENTES, // Luana Souza
   '80be07bd-e23a-4ece-aa02-a7cde54bf6c7': ADVOGADO_COM_RELATORIOS, // Tuane Miranda
   '1a5ed586-77e0-4f6f-a652-444056d86b1b': ADVOGADO_SEM_DOCUMENTOS_MONITORAMENTO_IA_TV, // Marcelo Mariano
   'dd154172-ebb2-498a-af49-c56ada33792a': ADVOGADO_SEM_DOCUMENTOS_MONITORAMENTO_IA_TV, // Débora Brito
