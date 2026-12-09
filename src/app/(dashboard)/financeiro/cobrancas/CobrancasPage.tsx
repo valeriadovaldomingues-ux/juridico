@@ -196,7 +196,7 @@ export default function CobrancasPage({ initialCobrancas, clientes, processos, r
 
   const metricas = useMemo(() => {
     const aberto = cobrancas.filter(c => ['pendente', 'processando', 'emitida', 'vencida', 'erro_emissao'].includes(c.status)).reduce((s, c) => s + Number(c.valor), 0)
-    const pago = cobrancas.filter(c => c.status === 'paga').reduce((s, c) => s + Number(c.valor_pago ?? c.valor), 0)
+    const pago = cobrancas.filter(c => c.status === 'paga').reduce((s, c) => s + Number(c.valor_pago ?? (c.pagamento_a_conferir ? 0 : c.valor)), 0)
     const vencidas = cobrancas.filter(c => c.status === 'vencida').length
     return { aberto, pago, vencidas, total: cobrancas.length }
   }, [cobrancas])
@@ -384,7 +384,13 @@ export default function CobrancasPage({ initialCobrancas, clientes, processos, r
     setAviso(
       data.status === 'processando'
         ? 'Atualizado: o Banco Inter ainda está processando esta cobrança (pode levar alguns minutos). Tente de novo daqui a pouco.'
-        : `Atualizado: situação no Inter agora é "${statusCfg[data.status as CobrancaStatus]?.label ?? data.status}".`,
+        : data.pagamento_parcial
+          ? 'Consulta feita: o Inter registrou um pagamento parcial; o boleto continua em aberto pelo restante.'
+          : data.status === 'paga' && data.pagamento_a_conferir
+            ? 'Consulta feita: pago no Inter, mas falta valor ou data do banco. Ficou como pagamento pendente de conferência.'
+            : data.status === 'paga'
+              ? 'Consulta feita: pagamento confirmado pelo Inter. A receita já foi lançada no Financeiro.'
+              : `Consulta feita: situação no Inter agora é "${statusCfg[data.status as CobrancaStatus]?.label ?? data.status}".`,
     )
   }
 
@@ -701,6 +707,8 @@ export default function CobrancasPage({ initialCobrancas, clientes, processos, r
                 <Info label="Solicitacao" value={selected.inter_cobranca_id ?? 'Nao informada'} />
                 <Info label="Pago em" value={selected.data_pagamento ? formatDate(selected.data_pagamento) : 'Nao informado'} />
                 <Info label="Valor pago" value={selected.valor_pago != null ? formatCurrency(Number(selected.valor_pago)) : 'Nao informado'} />
+                <Info label="Forma de pagamento" value={selected.forma_pagamento === 'MARCADO_NO_INTER' ? 'Baixa manual no Inter' : selected.forma_pagamento === 'PIX' ? 'Pix' : selected.forma_pagamento === 'BOLETO' ? 'Boleto' : 'Nao informada'} />
+                <Info label="Última consulta ao Inter" value={selected.ultima_consulta_inter_em ? new Date(selected.ultima_consulta_inter_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' }) : 'Ainda não consultado'} />
               </div>
 
               <div>
@@ -723,6 +731,22 @@ export default function CobrancasPage({ initialCobrancas, clientes, processos, r
                 </button>
               )}
 
+              {selected.pagamento_parcial && (
+                <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-[12px] text-amber-800">
+                  Pagamento parcial: o Inter informou {selected.valor_pago != null ? formatCurrency(Number(selected.valor_pago)) : 'um valor'} de {formatCurrency(Number(selected.valor))}. O boleto continua em aberto pelo restante.
+                </div>
+              )}
+              {selected.pagamento_a_conferir && !selected.pagamento_parcial && (
+                <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-[12px] text-amber-800">
+                  Pagamento pendente de conferência: o Inter {selected.forma_pagamento === 'MARCADO_NO_INTER' ? 'registrou uma baixa manual feita dentro do banco' : 'não informou o valor ou a data do pagamento'}. A receita no Financeiro fica pendente até um sócio conferir.
+                </div>
+              )}
+              {selected.ultima_falha_inter && (
+                <div className="rounded-lg bg-rose-50 border border-rose-100 px-3 py-2 text-[12px] text-rose-700">
+                  A última consulta ao Inter falhou{selected.ultima_falha_inter_em ? ` (${new Date(selected.ultima_falha_inter_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' })})` : ''}: {selected.ultima_falha_inter}. O boleto não foi alterado; tente de novo mais tarde.
+                </div>
+              )}
+
               {selected.erro_emissao && (
                 <div className="rounded-lg bg-rose-50 border border-rose-100 px-3 py-2 text-[12px] text-rose-700">
                   {selected.erro_emissao}
@@ -731,7 +755,7 @@ export default function CobrancasPage({ initialCobrancas, clientes, processos, r
 
               {selected.status === 'processando' && (
                 <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-800">
-                  A cobranca foi enviada ao Inter e ainda esta em processamento. Use Atualizar status no Inter para consultar novamente.
+                  A cobranca foi enviada ao Inter e ainda esta em processamento. Use Consultar pagamento no Banco Inter para consultar novamente.
                 </div>
               )}
 
@@ -742,7 +766,7 @@ export default function CobrancasPage({ initialCobrancas, clientes, processos, r
                 </button>
                 <button onClick={() => sincronizar(selected)} disabled={busyId === selected.id || !selected.inter_cobranca_id} className="inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg border border-[#d8dee8] text-[#34495e] text-[13px] font-medium disabled:opacity-60">
                   <RefreshCw size={15} />
-                  Atualizar status no Inter
+                  Consultar pagamento no Banco Inter
                 </button>
                 <button onClick={() => copy(mensagemCliente(selected))} className="inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg border border-[#d8dee8] text-[#34495e] text-[13px] font-medium">
                   <Send size={15} />

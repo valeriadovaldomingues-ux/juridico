@@ -6,12 +6,17 @@ import { syncInterCobrancaAction } from '@/lib/cobrancas-workflow'
 import { getInterCharge } from '@/lib/interClient'
 
 const LOCK_NAME = 'inter_cobrancas_batch'
-const DEFAULT_LIMIT = 10
-const MAX_LIMIT = 25
+const DEFAULT_LIMIT = 25
+const MAX_LIMIT = 50
 const LOCK_TTL_MS = 5 * 60 * 1000
 const ALLOWED_STATUS = ['processando', 'emitida', 'vencida', 'erro_emissao', 'pendente'] as const
 
 export const maxDuration = 60
+
+// O agendador da Vercel chama por GET; chamadas manuais com o mesmo segredo seguem por POST.
+export async function GET(req: NextRequest) {
+  return POST(req)
+}
 
 export async function POST(req: NextRequest) {
   const cronSecret = process.env.CRON_SECRET?.trim()

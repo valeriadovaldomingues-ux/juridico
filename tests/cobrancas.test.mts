@@ -4,13 +4,11 @@ import { randomUUID } from 'node:crypto'
 import type { Cobranca, CobrancaDuplicateKey } from '../src/types/cobrancas'
 import {
   COBRANCAS_ALLOWED_ROLES,
-  WEBHOOK_MAX_BYTES,
   createRecurringCobrancasAction,
   cancelCobrancaAction,
   createSingleCobrancaAction,
   deleteCobrancaAction,
   emitInterCobrancaAction,
-  handleInterWebhookAction,
   syncInterCobrancaAction,
 } from '../src/lib/cobrancas-workflow'
 import type { CobrancasStore } from '../src/lib/cobrancas-store'
@@ -623,118 +621,8 @@ test('emission stays processando when Inter still has not confirmed generation',
   assert.equal(inter.state.getCalls, 3)
 })
 
-test('webhook rejects requests without a secret', async () => {
-  const store = createTestStore()
-  const result = await handleInterWebhookAction({
-    store: store.store,
-    rawBody: '{"codigoSolicitacao":"inter-1","situacao":"PAGO"}',
-    headers: new Headers(),
-    secret: 'segredo',
-  })
-
-  assert.equal(result.ok, false)
-  assert.equal(result.status, 401)
-})
-
-test('webhook rejects requests with an invalid secret', async () => {
-  const store = createTestStore()
-  const result = await handleInterWebhookAction({
-    store: store.store,
-    rawBody: '{"codigoSolicitacao":"inter-1","situacao":"PAGO"}',
-    headers: new Headers([['x-inter-webhook-secret', 'errado']]),
-    secret: 'segredo',
-  })
-
-  assert.equal(result.ok, false)
-  assert.equal(result.status, 401)
-})
-
-test('webhook deduplicates repeated events', async () => {
-  const store = createTestStore({
-    charges: [
-      {
-        id: 'charge-1',
-        cliente_id: 'cliente-1',
-        inter_cobranca_id: 'inter-1',
-        status: 'emitida',
-        valor: 2000,
-        data_vencimento: '2099-01-10',
-      },
-    ],
-  })
-
-  const rawBody = JSON.stringify({
-    id: 'event-1',
-    codigoSolicitacao: 'inter-1',
-    situacao: 'PAGO',
-    dataPagamento: '2030-01-15T10:00:00Z',
-    valorPago: 2000,
-  })
-
-  const first = await handleInterWebhookAction({
-    store: store.store,
-    rawBody,
-    headers: new Headers([['x-inter-webhook-secret', 'segredo']]),
-    secret: 'segredo',
-  })
-  const second = await handleInterWebhookAction({
-    store: store.store,
-    rawBody,
-    headers: new Headers([['x-inter-webhook-secret', 'segredo']]),
-    secret: 'segredo',
-  })
-
-  assert.equal(first.ok, true)
-  assert.equal(second.ok, true)
-  assert.deepEqual((second.ok ? second.data : null), { ok: true, duplicate: true })
-  assert.equal(store.webhookEventsById.size, 1)
-  assert.equal(store.charges[0].status, 'paga')
-})
-
-test('webhook rejects payloads above 256 KB', async () => {
-  const store = createTestStore()
-  const result = await handleInterWebhookAction({
-    store: store.store,
-    rawBody: 'x'.repeat(WEBHOOK_MAX_BYTES + 1),
-    headers: new Headers([['x-inter-webhook-secret', 'segredo']]),
-    secret: 'segredo',
-  })
-
-  assert.equal(result.ok, false)
-  assert.equal(result.status, 413)
-})
-
-test('webhook keeps paid charges paid even when Inter sends a lower status', async () => {
-  const store = createTestStore({
-    charges: [
-      {
-        id: 'charge-paid',
-        cliente_id: 'cliente-1',
-        inter_cobranca_id: 'inter-paid',
-        status: 'paga',
-        data_pagamento: '2030-01-10T10:00:00Z',
-        valor_pago: 2000,
-        valor: 2000,
-      },
-    ],
-  })
-
-  const rawBody = JSON.stringify({
-    id: 'event-paid',
-    codigoSolicitacao: 'inter-paid',
-    situacao: 'VENCIDO',
-  })
-
-  const result = await handleInterWebhookAction({
-    store: store.store,
-    rawBody,
-    headers: new Headers([['x-inter-webhook-secret', 'segredo']]),
-    secret: 'segredo',
-  })
-
-  assert.equal(result.ok, true)
-  assert.equal(store.charges[0].status, 'paga')
-})
+// Os testes do aviso (webhook) do Inter foram trocados por src/lib/cobrancas-baixa.test.ts (vitest):
+// o aviso não dá baixa sozinho, só dispara a consulta ao banco.
 
 test('manual sync fills boleto, pix and payment data when Inter confirms the charge', async () => {
   const store = createTestStore({
