@@ -29,6 +29,15 @@ export interface Cobranca {
   boleto_pdf_url: string | null
   data_pagamento: string | null
   valor_pago: number | null
+  /** 'PIX', 'BOLETO' ou 'MARCADO_NO_INTER' (baixa manual feita dentro do Inter), como o banco informou. */
+  forma_pagamento?: string | null
+  /** Pagou menos que o boleto: continua em aberto pelo restante. */
+  pagamento_parcial?: boolean
+  /** O sistema não consegue afirmar sozinho (sem valor/data do banco, baixa manual no Inter): um sócio confere. */
+  pagamento_a_conferir?: boolean
+  ultima_consulta_inter_em?: string | null
+  ultima_falha_inter?: string | null
+  ultima_falha_inter_em?: string | null
   payload_criacao: unknown | null
   payload_ultimo_status: unknown | null
   erro_emissao: string | null

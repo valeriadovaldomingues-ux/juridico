@@ -4,6 +4,7 @@ import type { Cobranca, CobrancaDuplicateKey, CobrancaInsertRow, CobrancaUpdateR
 import { addMonthsKeepingDay, normalizeCobrancaInput, statusForDueDate } from './cobrancas'
 import { handleInterWebhook, mapInterStatusToInternal, normalizeInterChargeResponse, sanitizeInterError, type NormalizedInterChargeResponse } from './interClient'
 import type { CobrancasStore } from './cobrancas-store'
+import { avaliarBaixa, extrairPagamento, statusDaSituacaoInter } from './cobrancas-pagamento'
 
 export const COBRANCAS_ALLOWED_ROLES = ['administrativo', 'gerente', 'socio'] as const
 export const WEBHOOK_MAX_BYTES = 256 * 1024
@@ -145,8 +146,36 @@ function buildSyncedPatch(
     patch.pix_qrcode = normalized.pix_qrcode ?? cobranca.pix_qrcode
     patch.pix_copia_cola = normalized.pix_copia_cola ?? cobranca.pix_copia_cola
     patch.boleto_pdf_url = normalized.boleto_pdf_url ?? cobranca.boleto_pdf_url
-    patch.data_pagamento = normalized.paidAt ?? (status === 'paga' ? cobranca.data_pagamento ?? new Date().toISOString() : cobranca.data_pagamento)
-    patch.valor_pago = normalized.paidValue ?? (status === 'paga' ? cobranca.valor_pago ?? Number(cobranca.valor) : cobranca.valor_pago)
+
+    // Pagamento: só vale o que o banco informou. Nada de assumir o valor do boleto nem a data de hoje.
+    // Boleto já pago é definitivo: não mexe nos dados do pagamento nem na marca de conferência.
+    if (cobranca.status !== 'paga') {
+      const pagamento = extrairPagamento((payload ?? {}) as Record<string, unknown>)
+      if (pagamento.valorRecebido === null && normalized.paidValue !== null) pagamento.valorRecebido = normalized.paidValue
+      if (!pagamento.dataHoraSituacao && normalized.paidAt) pagamento.dataHoraSituacao = normalized.paidAt
+      if (!pagamento.situacao && interStatus) pagamento.situacao = interStatus.toUpperCase()
+
+      if (statusDaSituacaoInter(pagamento.situacao) === 'paga') {
+        const baixa = avaliarBaixa({
+          valor: Number(cobranca.valor),
+          data_vencimento: cobranca.data_vencimento,
+          status: cobranca.status,
+          data_pagamento: cobranca.data_pagamento,
+          valor_pago: cobranca.valor_pago,
+        }, pagamento)
+        patch.status = baixa.status as Cobranca['status']
+        patch.valor_pago = baixa.valor_pago
+        patch.data_pagamento = baixa.data_pagamento
+        patch.forma_pagamento = baixa.forma_pagamento
+        patch.pagamento_parcial = baixa.pagamento_parcial
+        patch.pagamento_a_conferir = baixa.pagamento_a_conferir
+      } else if (patch.status === 'paga') {
+        // Os dois lados discordam sobre o que "pago" significa: marca como paga, mas pede conferência.
+        patch.valor_pago = normalized.paidValue
+        patch.data_pagamento = normalized.paidAt
+        patch.pagamento_a_conferir = true
+      }
+    }
   } else if (receivedStatus === 'processando' && ['emitida', 'erro_emissao', 'pendente', 'rascunho'].includes(cobranca.status)) {
     patch.status = 'processando'
   }
@@ -554,6 +583,9 @@ export async function syncInterCobrancaAction(input: {
     })
 
     const patch = buildSyncedPatch(cobranca, snapshot.normalized, snapshot.payload, snapshot.ready)
+    patch.ultima_consulta_inter_em = new Date().toISOString()
+    patch.ultima_falha_inter = null
+    patch.ultima_falha_inter_em = null
     const updated = await input.store.updateCharge(cobranca.id, patch)
 
     if (!updated) return fail('Falha ao sincronizar cobranca.', 500)
@@ -584,6 +616,10 @@ export async function syncInterCobrancaAction(input: {
     return ok(snapshot.ready ? 200 : 202, updated)
   } catch (error) {
     const message = error instanceof Error ? sanitizeInterError(error.message) : 'Falha desconhecida ao sincronizar no Inter.'
+    // O boleto não muda; só anota que o banco não respondeu, para aparecer na tela e na próxima conferência.
+    try {
+      await input.store.updateCharge(cobranca.id, { ultima_falha_inter: message, ultima_falha_inter_em: new Date().toISOString() })
+    } catch { /* a falha já vai para o registro abaixo */ }
     await input.store.insertLog({
       cobranca_id: cobranca.id,
       acao: input.auditAction ?? 'sincronizacao_manual_erro',
@@ -713,94 +749,89 @@ export async function cancelCobrancaAction(input: {
   return ok(200, updated)
 }
 
+const WEBHOOK_MAX_ITEMS = 50
+const WEBHOOK_CONSULTA_MIN_INTERVALO_MS = 20_000
+
+/**
+ * Aviso (callback) do Banco Inter. O conteúdo do aviso NUNCA dá baixa: ele só diz "olhe este boleto".
+ * A situação real vem da consulta ao Inter feita pelo próprio sistema. Assim, um aviso falso, repetido ou
+ * fora de ordem não consegue marcar nada como pago. O Inter manda uma lista de avisos (ou um só).
+ */
 export async function handleInterWebhookAction(input: {
   store: CobrancasStore
   rawBody: string
   headers: WebhookHeadersLike | Record<string, string | null | undefined>
-  secret?: string | null
-}): Promise<ActionResult<{ ok: true; duplicate?: boolean; ignored?: boolean }>> {
-  if (!input.secret) return fail('Webhook Inter nao configurado.', 503)
+  inter: Pick<InterGateway, 'getInterCharge'>
+}): Promise<ActionResult<{ ok: true; processados: number; ignorados: number; duplicados: number }>> {
   if (Buffer.byteLength(input.rawBody, 'utf8') > WEBHOOK_MAX_BYTES) {
     return fail('Payload excede o limite permitido.', 413)
   }
 
-  const receivedSecret = headerValue(input.headers, 'x-inter-webhook-secret') ?? headerValue(input.headers, 'x-webhook-secret')
-  if (!receivedSecret || !safeCompareSecret(receivedSecret, input.secret)) {
-    return fail('Assinatura invalida.', 401)
-  }
-
-  let payload: Record<string, unknown>
+  let corpo: unknown
   try {
-    payload = input.rawBody ? JSON.parse(input.rawBody) : {}
+    corpo = input.rawBody ? JSON.parse(input.rawBody) : []
   } catch {
     return fail('Payload JSON invalido.', 400)
   }
 
-  const parsed = await handleInterWebhook(payload)
-  const eventId = String(
-    payload.id ??
-    payload.eventId ??
-    payload.codigoNotificacao ??
-    createHash('sha256').update(input.rawBody).digest('hex'),
-  )
+  const itens = (Array.isArray(corpo) ? corpo : [corpo])
+    .filter((x): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x))
+    .slice(0, WEBHOOK_MAX_ITEMS)
 
   const headerPayload = sanitizeWebhookHeaders(input.headers)
-  const webhookEvent = await input.store.insertWebhookEvent({
-    provider: 'inter',
-    event_id: eventId,
-    inter_cobranca_id: parsed.interCobrancaId,
-    tipo: String(payload.tipo ?? payload.eventType ?? 'cobranca'),
-    payload,
-    headers: headerPayload,
-  })
+  const resumo = { ok: true as const, processados: 0, ignorados: 0, duplicados: 0 }
 
-  if (webhookEvent.duplicate) {
-    return ok(200, { ok: true, duplicate: true })
+  for (const item of itens) {
+    const parsed = await handleInterWebhook(item)
+    if (!parsed.interCobrancaId) { resumo.ignorados += 1; continue }
+
+    // Só interessa boleto que existe e ainda está em aberto; o resto não é gravado nem consultado.
+    const cobranca = await input.store.findCobrancaByInterId(parsed.interCobrancaId)
+    if (!cobranca) { resumo.ignorados += 1; continue }
+
+    const eventId = String(
+      item.id ?? item.eventId ?? item.codigoNotificacao ??
+      createHash('sha256').update(JSON.stringify(item)).digest('hex'),
+    )
+    const webhookEvent = await input.store.insertWebhookEvent({
+      provider: 'inter',
+      event_id: eventId,
+      inter_cobranca_id: parsed.interCobrancaId,
+      tipo: String(item.tipo ?? item.eventType ?? 'cobranca'),
+      payload: item,
+      headers: headerPayload,
+    })
+    if (webhookEvent.duplicate) { resumo.duplicados += 1; continue }
+
+    const ultima = cobranca.ultima_consulta_inter_em ? Date.parse(cobranca.ultima_consulta_inter_em) : 0
+    const emAberto = cobranca.status !== 'paga' && cobranca.status !== 'cancelada'
+    const recente = Date.now() - ultima < WEBHOOK_CONSULTA_MIN_INTERVALO_MS
+
+    let processingError: string | null = null
+    if (emAberto && !recente) {
+      const r = await syncInterCobrancaAction({
+        role: 'administrativo',
+        userId: null,
+        store: input.store,
+        inter: input.inter,
+        id: cobranca.id,
+        attempts: 1,
+        retryDelayMs: 0,
+        auditAction: 'webhook_inter',
+        eventType: 'webhook_inter',
+      })
+      if (!r.ok) processingError = r.error
+    }
+
+    await input.store.updateWebhookEvent(webhookEvent.id, {
+      cobranca_id: cobranca.id,
+      processed_at: new Date().toISOString(),
+      ...(processingError ? { processing_error: processingError } : {}),
+    })
+    resumo.processados += 1
   }
 
-  if (!parsed.interCobrancaId) {
-    await input.store.updateWebhookEvent(webhookEvent.id, { processing_error: 'Identificador da cobranca ausente.' })
-    return ok(200, { ok: true, ignored: true })
-  }
-
-  const cobranca = await input.store.findCobrancaByInterId(parsed.interCobrancaId)
-  if (!cobranca) {
-    await input.store.updateWebhookEvent(webhookEvent.id, { processing_error: 'Cobranca nao localizada.' })
-    return ok(200, { ok: true, ignored: true })
-  }
-
-  const interStatus = parsed.interStatus || null
-  const receivedStatus = mapInterStatusToInternal(interStatus)
-  const status = cobranca.status === 'paga' && receivedStatus !== 'paga' ? 'paga' : receivedStatus
-  const updated = await input.store.updateCharge(cobranca.id, {
-    status,
-    inter_status: interStatus,
-    data_pagamento: status === 'paga' ? parsed.paidAt ?? cobranca.data_pagamento ?? new Date().toISOString() : null,
-    valor_pago: status === 'paga' ? parsed.paidValue ?? cobranca.valor_pago ?? Number(cobranca.valor) : null,
-    payload_ultimo_status: payload,
-    erro_emissao: null,
-  })
-
-  if (!updated) return fail('Falha ao atualizar cobranca.', 500)
-
-  await input.store.updateWebhookEvent(webhookEvent.id, {
-    cobranca_id: cobranca.id,
-    processed_at: new Date().toISOString(),
-  })
-  await input.store.insertEvent({
-    cobranca_id: cobranca.id,
-    tipo: 'webhook_inter',
-    status_anterior: cobranca.status,
-    status_novo: updated.status,
-    payload,
-  })
-  await input.store.insertLog({
-    cobranca_id: cobranca.id,
-    acao: status === 'paga' ? 'baixa_webhook' : 'webhook_inter',
-    payload,
-  })
-
-  return ok(200, { ok: true })
+  return ok(200, resumo)
 }
 
 export function safeCompareSecret(received: string, expected: string) {
