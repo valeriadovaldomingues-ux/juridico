@@ -8,6 +8,7 @@ import { fetchProcessoOptions, fetchUsuarioOptions } from '@/lib/search/remote'
 import type { KanbanTask, KanbanStatus, KanbanPrioridade } from '@/types/kanban'
 import type { KanbanProfile } from '@/types/kanban'
 import AnexosDoCartao from './AnexosDoCartao'
+import EtiquetasDoCartao from './EtiquetasDoCartao'
 import ConversaDoCartao from './ConversaDoCartao'
 import TextoRico from './TextoRico'
 import { useConversa } from './useConversa'
@@ -38,13 +39,15 @@ interface Props {
   onSave:  (data: Partial<KanbanTask>) => Promise<void>
   /** avisa o quadro quantos comentários e anexos o cartão tem */
   onContagem?: (taskId: string, comentarios: number, anexos: number) => void
+  /** avisa o quadro quais etiquetas o cartão passou a ter */
+  onEtiquetas?: (taskId: string, etiquetas: Array<{ id: string; nome: string; cor: string }>) => void
 }
 
 const inputCls = 'w-full px-3 py-2.5 text-[13px] bg-[#f9fafb] border border-[#e5e7eb] rounded-xl outline-none focus:bg-white focus:border-[#145A5B] text-[#374151] placeholder:text-[#c5cdd8] transition-all'
 
 export default function TaskModal({
   task, profiles, processos, destinoInicial, listas = [], defaultStatus,
-  publicacaoId, publicacaoTexto, onClose, onSave, onContagem,
+  publicacaoId, publicacaoTexto, onClose, onSave, onContagem, onEtiquetas,
 }: Props) {
   const isEdit = !!task
 
@@ -266,6 +269,14 @@ export default function TaskModal({
               <TextoRico texto={descricao} className="text-[13px] leading-relaxed text-[#172b4d]" />
             )}
           </div>
+
+          {isEdit && task && (
+            <EtiquetasDoCartao
+              taskId={task.id}
+              atuais={(task.kanban_cartao_etiquetas ?? []).flatMap(x => (x.etiqueta ? [x.etiqueta] : []))}
+              onChange={etiquetas => onEtiquetas?.(task.id, etiquetas)}
+            />
+          )}
 
           {isEdit && task && (
             <AnexosDoCartao

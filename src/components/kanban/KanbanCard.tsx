@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils'
 import type { KanbanTask, KanbanStatus } from '@/types/kanban'
 import { PRIORIDADE_CFG, STATUS_ORDER, STATUS_LABELS } from '@/types/kanban'
 import { getTaskSLABadge } from '@/lib/kanban-sla'
+import EtiquetaChip from './EtiquetaChip'
 
 function todayISO() { return new Date().toISOString().slice(0, 10) }
 function fmtDate(iso: string) {
@@ -50,6 +51,7 @@ export default function KanbanCard({ task, userColor, showResponsavel, onEdit, o
   const descricao      = task.descricao?.trim()
   const nComentarios   = task.kanban_comentarios?.[0]?.count ?? 0
   const nAnexos        = task.kanban_anexos?.[0]?.count ?? 0
+  const etiquetas      = (task.kanban_cartao_etiquetas ?? []).flatMap(x => (x.etiqueta ? [x.etiqueta] : []))
 
   return (
     <div
@@ -89,6 +91,13 @@ export default function KanbanCard({ task, userColor, showResponsavel, onEdit, o
       </div>
 
       <div className="pl-5 pr-3 py-3 space-y-2">
+
+        {/* Etiquetas de cor (como no Trello, acima de tudo) */}
+        {etiquetas.length > 0 && (
+          <div className="flex flex-wrap gap-1" aria-label="Etiquetas">
+            {etiquetas.map(e => <EtiquetaChip key={e.id} nome={e.nome} cor={e.cor} />)}
+          </div>
+        )}
 
         {/* Badges superiores */}
         <div className="flex items-center gap-1.5 flex-wrap">

@@ -356,7 +356,7 @@ export async function deleteTask(id: string): Promise<void> {
 /**
  * Filtra os cartões pelo texto digitado na busca do Kanban (como a busca do Trello). Todas as palavras precisam aparecer
  * em algum dos campos: título, descrição, nº do processo (com ou sem pontuação), título do processo, partes, área,
- * pendência, nome do responsável e nome da lista. Sem acento e sem diferenciar maiúsculas. Busca vazia = tudo.
+ * pendência, nome do responsável, nome da lista e nome das etiquetas. Sem acento e sem diferenciar maiúsculas. Busca vazia = tudo.
  */
 export function filtrarTarefasPorBusca(tasks: KanbanTask[], busca: string): KanbanTask[] {
   const palavras = semAcento(busca).split(/\s+/).filter(Boolean)
@@ -365,6 +365,7 @@ export function filtrarTarefasPorBusca(tasks: KanbanTask[], busca: string): Kanb
     const texto = semAcento([
       t.titulo, t.descricao, t.numero_processo, t.processo?.titulo, t.processo?.numero_processo, t.partes_resumidas,
       t.area_juridica, t.pendencia_motivo, t.responsavel?.nome, t.trello_list_nome,
+      ...(t.kanban_cartao_etiquetas ?? []).map(x => x.etiqueta?.nome),
     ].filter(Boolean).join(' \n '))
     const digitos = texto.replace(/\D/g, '')
     return palavras.every(p => texto.includes(p) || (/^[\d.\-/]+$/.test(p) && p.replace(/\D/g, '').length >= 4 && digitos.includes(p.replace(/\D/g, ''))))
