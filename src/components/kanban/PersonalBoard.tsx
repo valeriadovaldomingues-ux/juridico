@@ -1,13 +1,13 @@
 'use client'
 
-import { useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import {
   DndContext, DragEndEvent, DragOverlay, DragStartEvent,
   PointerSensor, useSensor, useSensors,
 } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { useDroppable } from '@dnd-kit/core'
-import { Plus, Archive } from 'lucide-react'
+import { Plus, Archive, Pencil } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import KanbanCard from './KanbanCard'
 import SeletorOrdenacao from './SeletorOrdenacao'
@@ -16,6 +16,8 @@ import type { KanbanTask, KanbanStatus, KanbanProfile } from '@/types/kanban'
 import { compararTarefas, getPersonalColumns, salvarOrdens } from '@/lib/kanban.service'
 import { aplicarOrdens, calcularOrdens } from '@/lib/kanban/mover'
 import { sobOPonteiro } from '@/lib/kanban/colisao'
+import { LIMITE_NOME_COLUNA, limparNomeDaColuna, nomesDasColunas } from '@/lib/kanban/colunas-pessoais'
+import { STATUS_LABELS } from '@/types/kanban'
 
 // ─── Paleta das colunas ───────────────────────────────────────────────────────
 const COL_PALETTE: Record<KanbanStatus, {
@@ -32,10 +34,11 @@ const semAssinatura = () => () => {}
 
 // ─── Coluna droppable ─────────────────────────────────────────────────────────
 function PersonalColumn({
-  status, label, tasks, userColor, onEdit, onDelete, onArchive, onAddTask,
+  status, label, tasks, userColor, onEdit, onDelete, onArchive, onAddTask, onRename,
 }: {
   status:    KanbanStatus
   label:     string
+  onRename:  (status: KanbanStatus, nome: string | null) => void
   tasks:     KanbanTask[]
   userColor: string
   onEdit:    (t: KanbanTask) => void
@@ -46,14 +49,58 @@ function PersonalColumn({
   const { setNodeRef, isOver } = useDroppable({ id: `personal::${status}` })
   const pal = COL_PALETTE[status]
 
+  // Renomear a coluna (só para quem está logado). Enter ou sair do campo grava; Esc cancela; vazio volta ao nome original.
+  const [editando, setEditando] = useState(false)
+  const [rascunho, setRascunho] = useState('')
+  const cancelou = useRef(false)
+  const abrirEdicao = () => { cancelou.current = false; setRascunho(label); setEditando(true) }
+  const concluirEdicao = () => {
+    if (cancelou.current) { setEditando(false); return }
+    setEditando(false)
+    const novo = limparNomeDaColuna(rascunho)
+    // Nome igual ao original (ou apagado) = sem nome próprio.
+    const proprio = novo && novo !== STATUS_LABELS[status] ? novo : null
+    if ((proprio ?? STATUS_LABELS[status]) !== label) onRename(status, proprio)
+  }
+
   return (
     <div className="flex flex-col w-[280px] min-w-[280px]">
       {/* Cabeçalho */}
       <div className="flex items-center gap-2 mb-3 px-1">
         <span className={cn('w-2.5 h-2.5 rounded-full shrink-0', pal.dot)} />
-        <span className={cn('text-[11px] font-bold uppercase tracking-wider flex-1', pal.header)}>
-          {label}
-        </span>
+        {editando ? (
+          <input
+            autoFocus
+            value={rascunho}
+            maxLength={LIMITE_NOME_COLUNA}
+            onChange={e => setRascunho(e.target.value)}
+            onBlur={concluirEdicao}
+            onKeyDown={e => {
+              if (e.key === 'Enter') e.currentTarget.blur()
+              if (e.key === 'Escape') { cancelou.current = true; e.currentTarget.blur() }
+            }}
+            placeholder={STATUS_LABELS[status]}
+            aria-label={`Nome da coluna ${STATUS_LABELS[status]}`}
+            title="Enter grava · Esc cancela · deixe vazio para voltar ao nome original"
+            className={cn('min-w-0 flex-1 rounded-md border border-[var(--color-border)] bg-white px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wider outline-none focus:ring-2', pal.header, pal.ring)}
+          />
+        ) : (
+          <>
+            <span className={cn('text-[11px] font-bold uppercase tracking-wider truncate', pal.header)} title={label}>
+              {label}
+            </span>
+            <button
+              type="button"
+              onClick={abrirEdicao}
+              title="Mudar o nome desta coluna (só no seu quadro)"
+              aria-label={`Mudar o nome da coluna ${label}`}
+              className="w-5 h-5 flex items-center justify-center rounded-md text-[#c5cdd8] hover:text-[#374151] hover:bg-[#f3f4f6] transition-colors shrink-0"
+            >
+              <Pencil size={10} />
+            </button>
+            <span className="flex-1" />
+          </>
+        )}
         {onArchive && status === 'concluido' && tasks.length > 0 && (
           <button
             onClick={() => {
@@ -147,7 +194,34 @@ export default function PersonalBoard({
   const ordenacao = escolha ?? salva
   const [avisoOrdem, setAvisoOrdem] = useState('')
   const mudarOrdenacao = (v: Ordenacao) => { setEscolha(v); setAvisoOrdem(''); gravarPreferencia('personal', { padrao: v, colunas: {} }) }
-  const columns   = getPersonalColumns(tasks, currentUser.id).map(c => ({ ...c, tasks: ordenarCartoes(c.tasks, ordenacao) }))
+  // Nomes que esta pessoa deu às colunas (guardados no sistema: acompanham a pessoa em qualquer computador).
+  const [nomesSalvos, setNomesSalvos] = useState<Partial<Record<KanbanStatus, string>>>({})
+  const [avisoNome, setAvisoNome] = useState('')
+  useEffect(() => {
+    let vivo = true
+    fetch('/api/kanban-colunas-pessoais')
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => { if (vivo && d?.nomes) setNomesSalvos(d.nomes) })
+      .catch(() => {})
+    return () => { vivo = false }
+  }, [])
+  const nomes = nomesDasColunas(nomesSalvos)
+  function renomearColuna(status: KanbanStatus, nome: string | null) {
+    const antes = nomesSalvos
+    setAvisoNome('')
+    setNomesSalvos(prev => {
+      const proximo = { ...prev }
+      if (nome) proximo[status] = nome; else delete proximo[status]
+      return proximo
+    })
+    const falhou = () => { setNomesSalvos(antes); setAvisoNome('Não foi possível salvar o nome da coluna. Tente de novo.') }
+    fetch('/api/kanban-colunas-pessoais', {
+      method:  'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ status, nome }),
+    }).then(r => { if (!r.ok) falhou() }).catch(falhou)
+  }
+  const columns   = getPersonalColumns(tasks, currentUser.id).map(c => ({ ...c, label: nomes[c.status], tasks: ordenarCartoes(c.tasks, ordenacao) }))
 
   function handleDragStart({ active }: DragStartEvent) {
     const task = tasks.find(t => t.id === active.id)
@@ -234,6 +308,7 @@ export default function PersonalBoard({
         <SeletorOrdenacao valor={ordenacao} onChange={mudarOrdenacao} titulo="Ordenar os cartões" className="px-2 py-1 rounded-lg border border-[var(--color-border)] bg-white" />
       </div>
       {avisoOrdem && <div role="status" className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-800">{avisoOrdem}</div>}
+      {avisoNome && <div role="status" className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-700">{avisoNome}</div>}
 
       {/* 4 colunas horizontais */}
       <div className="flex gap-4 overflow-x-auto pb-4">
@@ -248,6 +323,7 @@ export default function PersonalBoard({
             onDelete={onDelete}
             onArchive={onArchive}
             onAddTask={onAddTask}
+            onRename={renomearColuna}
           />
         ))}
       </div>
