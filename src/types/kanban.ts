@@ -44,6 +44,8 @@ export interface KanbanTask {
   processo?: { id: string; titulo: string; numero_processo?: string | null } | null
   kanban_comentarios?: { count: number }[]
   kanban_anexos?: { count: number }[]
+  /** etiquetas de cor do cartão (vêm do GET /api/kanban-tasks) */
+  kanban_cartao_etiquetas?: { etiqueta: { id: string; nome: string; cor: string } | null }[]
 }
 
 export interface KanbanProfile {

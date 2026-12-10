@@ -368,6 +368,12 @@ export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
       : t))
   }, [])
 
+  const handleEtiquetas = useCallback((id: string, etiquetas: Array<{ id: string; nome: string; cor: string }>) => {
+    setTasks(prev => prev.map(t => t.id === id
+      ? { ...t, kanban_cartao_etiquetas: etiquetas.map(etiqueta => ({ etiqueta })) }
+      : t))
+  }, [])
+
   // ── Seleção de vários cartões ───────────────────────────────────────────────
 
   const alternarMarcado = useCallback((id: string) => {
@@ -592,6 +598,7 @@ export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
             onClose={() => setModalTask(undefined)}
             onSave={handleSave}
             onContagem={handleContagem}
+            onEtiquetas={handleEtiquetas}
           />
         )}
       </>
@@ -861,6 +868,7 @@ export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
           onClose={() => setModalTask(undefined)}
           onSave={handleSave}
           onContagem={handleContagem}
+            onEtiquetas={handleEtiquetas}
         />
       )}
     </>

@@ -34,7 +34,8 @@ export async function GET(request: NextRequest) {
       responsavel:profiles!responsavel_id(id, nome, cor_kanban),
       processo:processos!processo_id(id, titulo, numero_processo),
       kanban_comentarios(count),
-      kanban_anexos(count)
+      kanban_anexos(count),
+      kanban_cartao_etiquetas(etiqueta:kanban_etiquetas(id, nome, cor))
     `)
     .eq('arquivado', arquivadas)
     .eq('kanban_anexos.pronto', true)
