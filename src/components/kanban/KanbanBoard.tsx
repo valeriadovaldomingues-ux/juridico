@@ -239,9 +239,12 @@ export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
   const [avisoSync,     setAvisoSync]     = useState('')
   const sincronizandoRef = useRef(false)
   const ultimaTentativaRef = useRef(0)
+  // Trello desligado (integração inativa): o servidor responde "sem_integracao" e a tela para de tentar e esconde o botão.
+  const [trelloDesligado, setTrelloDesligado] = useState(false)
+  const trelloDesligadoRef = useRef(false)
 
   const sincronizar = useCallback(async (manual: boolean) => {
-    if (sincronizandoRef.current) return
+    if (sincronizandoRef.current || trelloDesligadoRef.current) return
     sincronizandoRef.current = true
     ultimaTentativaRef.current = Date.now()
     setSincronizando(true)
@@ -253,6 +256,12 @@ export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
         body: JSON.stringify({ manual }),
       })
       if (!res.ok) throw new Error(String(res.status))
+      const corpo = await res.json().catch(() => ({})) as { status?: string }
+      if (corpo.status === 'sem_integracao') {
+        trelloDesligadoRef.current = true
+        setTrelloDesligado(true)
+        return
+      }
       await carregar(true)
       setAtualizadoEm(new Date())
     } catch {
@@ -673,7 +682,7 @@ export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
                 {avisoSync || `Atualizado às ${atualizadoEm!.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`}
               </span>
             )}
-            {podeAtualizarDoTrello(currentUser?.id) && (
+            {!trelloDesligado && podeAtualizarDoTrello(currentUser?.id) && (
               <button
                 type="button"
                 onClick={() => {
