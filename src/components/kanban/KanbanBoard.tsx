@@ -3,8 +3,9 @@
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react'
 import {
   DndContext, DragEndEvent, DragOverlay, DragStartEvent,
-  PointerSensor, useSensor, useSensors, pointerWithin, type CollisionDetection,
+  PointerSensor, useSensor, useSensors,
 } from '@dnd-kit/core'
+import { sobOPonteiro } from '@/lib/kanban/colisao'
 import { aoSoltar, colunaConcluidos, colunaNaTela, listaDeConcluidos, separarConcluidos } from '@/lib/kanban/concluidos'
 import { CheckSquare, EyeOff, Plus, RefreshCw, Search, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
@@ -64,14 +65,6 @@ function lerRecolhidas(): string[] {
 }
 
 interface Processo { id: string; titulo: string; numero_processo?: string | null }
-
-// Quadro do escritório: vale o que está EXATAMENTE sob o ponteiro (o cartão, ou senão a coluna). O critério por
-// "cantos mais próximos" jogava o cartão na coluna vizinha quando a de destino era curta ou estava vazia.
-const sobOPonteiro: CollisionDetection = args => {
-  const alvos = pointerWithin(args)
-  const cartoes = alvos.filter(a => !String(a.id).includes('::'))
-  return cartoes.length ? cartoes : alvos
-}
 
 // Quais cartões cada quadro mostra: ver entraNoQuadroEscritorio.
 function doQuadro(view: 'personal' | 'office', tasks: KanbanTask[]): KanbanTask[] {
