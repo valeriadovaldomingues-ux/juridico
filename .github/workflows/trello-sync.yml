@@ -6,9 +6,11 @@ name: Sincronizar Trello
 # Requer o segredo CRON_SECRET (mesmo valor da env var na Vercel) em
 # Settings → Secrets and variables → Actions.
 
+# DESLIGADO (dezembro/2026): o Trello saiu de uso, então não há mais agendamento. Para religar, devolva o bloco
+#   schedule:
+#     - cron: '0 11-22 * * 1-5'
+# e reative a integração em Integrações → Trello.
 on:
-  schedule:
-    - cron: '0 11-22 * * 1-5'
   workflow_dispatch: {}
 
 concurrency:

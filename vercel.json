@@ -8,10 +8,6 @@
       "schedule": "0 12 * * *"
     },
     {
-      "path": "/api/cron/trello",
-      "schedule": "0 9 * * *"
-    },
-    {
       "path": "/api/cron/inpi-rpi",
       "schedule": "0 13 * * *"
     },
