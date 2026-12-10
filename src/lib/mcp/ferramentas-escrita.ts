@@ -9,6 +9,7 @@ import { lerTempo } from '@/lib/horas/lancar'
 import { normalizeAndamentoTipo, podeEditarAndamento } from '@/lib/processos/andamentos'
 import type { UserRole } from '@/types'
 import { createAgendaTimeEntryPayload } from '@/lib/agenda-time-entries'
+import { descricaoComMarca } from './marca'
 import { AUDIENCIA_MODALIDADES, AUDIENCIA_TIPOS, erroProcessoDaAudiencia, normalizarCamposAudiencia } from '@/lib/agenda/audiencia'
 
 // Ferramentas de ESCRITA do conector MCP. Regras: (1) só quem pode gravar (advogados, gerentes e a lista MCP_USUARIOS_ESCRITA, ver permitidos.ts); (2) toda escrita é em duas
@@ -362,7 +363,7 @@ export const FERRAMENTAS_ESCRITA: Ferramenta[] = [
       if (args.prazo_final !== undefined) { const d = dataOk(args.prazo_final); if (!d) throw new Error('prazo_final: use AAAA-MM-DD.'); novo.prazo_final = d }
       if (args.prioridade !== undefined) { if (!['baixa', 'media', 'alta'].includes(String(args.prioridade))) throw new Error('prioridade inválida.'); novo.prioridade = args.prioridade }
       const r = texto(args.responsavel, 200); if (r) novo.responsavel = r.split(' / ').map(n => n.trim()).filter(Boolean).slice(0, 2).join(' / ')
-      const d = texto(args.descricao, 2000); if (d) novo.descricao = `${d}\n\n${marca(ctx.nome)}`
+      const d = texto(args.descricao, 2000); if (d) novo.descricao = d // a marca é posta abaixo, depois de ler a descrição atual
       let processo: { id: string; numero_processo: string | null; titulo: string | null; cliente_id: string | null } | null = null
       if (args.processo_id !== undefined) {
         if (!UUID.test(String(args.processo_id))) throw new Error('Id de processo inválido.')
@@ -378,6 +379,8 @@ export const FERRAMENTAS_ESCRITA: Ferramenta[] = [
       const { data: atual, error } = await ctx.db.from('agenda_items').select(['id', 'tipo', 'processo_id', ...colunas].join(', ')).eq('id', id).maybeSingle()
       if (error) throw new Error(error.message)
       if (!atual) throw new Error('Compromisso não encontrado.')
+      // A marca "registrado via Claude" vai uma vez só: não repete a que o texto já traz nem a do compromisso.
+      if (d) novo.descricao = descricaoComMarca(d, (atual as Record<string, unknown>).descricao as string | null, ctx.nome)
       // Audiência sempre ligada ao processo: se ficaria sem, a edição exige o vínculo (processo_id) na mesma chamada.
       const aposEdicao = { tipo: (novo.tipo ?? (atual as Record<string, unknown>).tipo) as string, processo: (novo.processo_id ?? (atual as Record<string, unknown>).processo_id) as string | null }
       const erroProcesso = erroProcessoDaAudiencia(aposEdicao.tipo, aposEdicao.processo)
