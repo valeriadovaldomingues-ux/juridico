@@ -64,6 +64,8 @@ export function camposDoTrello(
     kanbanStatus: string; responsavelId: string | null; firstMemberId: string | null
     prioridade: string; data: string | null; listaNome: string | null
     existente?: ExistenteParaSync
+    /** A lista do Trello em que o card estava na última sincronização é a de concluídos (mapeada como "concluido"). */
+    listaAnteriorConcluida?: boolean
   },
   forcar: boolean,
   agora: string,
@@ -84,10 +86,13 @@ export function camposDoTrello(
     campos.trello_list_pos = posLista
     if (listaVista) campos.trello_lista_vista = null
   }
-  // Concluído no PEDV não volta a aberto só porque alguém apertou "Atualizar do Trello": só se o cartão mudou lá.
-  const manterConcluido = ex?.status === 'concluido' && !listaMudou && !membroMudou
-  if ((forcar && !manterConcluido) || listaMudou || membroMudou) {
-    campos.status = t.kanbanStatus
+  // Concluído no PEDV não reabre por causa do Trello: nem ao mover o card de lista lá, nem em "Atualizar do Trello".
+  // Se o card mudou no Trello, só o responsável acompanha a nova lista; o status fica. Única exceção: o card estava na
+  // lista de concluídos do Trello e saiu dela, o que é uma decisão explícita de reabrir.
+  const concluido = ex?.status === 'concluido'
+  const mudouNoTrello = listaMudou || membroMudou
+  if ((forcar || mudouNoTrello) && (!concluido || mudouNoTrello)) {
+    if (!concluido || t.listaAnteriorConcluida) campos.status = t.kanbanStatus
     campos.responsavel_id = t.responsavelId
     campos.updated_at = agora
   }
@@ -312,7 +317,10 @@ export async function syncTrelloBoard(
         //  • título, descrição, prioridade e prazo: vêm do Trello só quando a última atividade do card no Trello é
         //    mais nova que a última gravação no PEDV.
         //  • "Atualizar do Trello" (manual) = o Trello vence em tudo, de propósito.
-        .update(camposDoTrello(t, opcoes.forcar === true, now, posPorLista.get(t.card.idList) ?? null))
+        .update(camposDoTrello(
+          { ...t, listaAnteriorConcluida: listStatusMap.get(t.existente?.trello_lista_vista ?? t.existente?.trello_list_id ?? '') === 'concluido' },
+          opcoes.forcar === true, now, posPorLista.get(t.card.idList) ?? null,
+        ))
         .eq('id', t.existingId!)
       atualizados++
     })
