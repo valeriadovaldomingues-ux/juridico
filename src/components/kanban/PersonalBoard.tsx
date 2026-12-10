@@ -3,7 +3,7 @@
 import { useState, useSyncExternalStore } from 'react'
 import {
   DndContext, DragEndEvent, DragOverlay, DragStartEvent,
-  PointerSensor, useSensor, useSensors, closestCorners,
+  PointerSensor, useSensor, useSensors,
 } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { useDroppable } from '@dnd-kit/core'
@@ -15,6 +15,7 @@ import { AVISO_COLUNA_ORDENADA, gravarPreferencia, lerPreferencia, ordenarCartoe
 import type { KanbanTask, KanbanStatus, KanbanProfile } from '@/types/kanban'
 import { compararTarefas, getPersonalColumns, salvarOrdens } from '@/lib/kanban.service'
 import { aplicarOrdens, calcularOrdens } from '@/lib/kanban/mover'
+import { sobOPonteiro } from '@/lib/kanban/colisao'
 
 // ─── Paleta das colunas ───────────────────────────────────────────────────────
 const COL_PALETTE: Record<KanbanStatus, {
@@ -207,7 +208,7 @@ export default function PersonalBoard({
   return (
     <DndContext
       sensors={sensors}
-      collisionDetection={closestCorners}
+      collisionDetection={sobOPonteiro}
       onDragStart={handleDragStart}
       onDragEnd={handleDragEnd}
     >
