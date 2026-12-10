@@ -35,6 +35,21 @@ async function perfilPorNome(db: Db, nome: string): Promise<{ id: string; nome: 
   return perfis[0]
 }
 
+type ListaDoQuadro = { trello_list_id: string; trello_list_name: string; posicao: number | null }
+
+/** Listas do quadro que aceitam cartão novo: as que não são de uma pessoa, nem a de concluídos, nem as ignoradas (igual à tela). */
+async function listaPorNome(db: Db, nome: string): Promise<ListaDoQuadro> {
+  const { data } = await db.from('trello_list_mappings').select('trello_list_id, trello_list_name, posicao, kanban_status, profile_id')
+  const abertas = ((data ?? []) as Array<ListaDoQuadro & { kanban_status: string; profile_id: string | null }>)
+    .filter(l => !!l.trello_list_name && !l.profile_id && l.kanban_status !== 'ignorar' && l.kanban_status !== 'concluido')
+  const alvo = semAcento(nome).trim()
+  const exatas = abertas.filter(l => semAcento(l.trello_list_name) === alvo)
+  const achadas = exatas.length ? exatas : abertas.filter(l => semAcento(l.trello_list_name).includes(alvo))
+  if (achadas.length > 1) throw new Error(`Mais de uma lista com esse nome: ${achadas.map(l => l.trello_list_name).join(', ')}. Informe o nome completo.`)
+  if (!achadas.length) throw new Error(`Não encontrei a lista "${nome}". Listas que aceitam cartão: ${abertas.map(l => l.trello_list_name).join(', ') || '(nenhuma)'}.`)
+  return achadas[0]
+}
+
 function lerStatus(v: unknown) {
   if (v === undefined) return undefined
   const s = STATUS.find(x => x === v)
@@ -110,12 +125,13 @@ async function buscarCartao(ctx: Parameters<Ferramenta['executar']>[1], id: stri
 export const KANBAN_ESCRITA: Ferramenta[] = [
   {
     name: 'criar_cartao_kanban',
-    description: 'Cria um cartão no Kanban (título, coluna, prioridade, responsável, prazo, processo). O responsável padrão é a própria pessoa. Duas etapas: sem confirmar=true só mostra o resumo.',
+    description: 'Cria um cartão no Kanban (título, coluna, prioridade, responsável, prazo, processo). O responsável padrão é a própria pessoa. Para pôr o cartão numa LISTA do quadro do escritório (ex.: PLANILHA SEMANAL, PRAZOS CÍVEIS), informe "lista": o cartão fica nela, sem responsável. Duas etapas: sem confirmar=true só mostra o resumo.',
     inputSchema: { type: 'object', properties: {
       titulo: { type: 'string' }, descricao: { type: 'string' },
       status: { type: 'string', enum: [...STATUS], description: 'Coluna (padrão a_fazer)' },
       prioridade: { type: 'string', enum: [...PRIORIDADES], description: 'Padrão media' },
-      responsavel: { type: 'string', description: 'Nome de quem cuida (padrão: eu)' },
+      responsavel: { type: 'string', description: 'Nome de quem cuida (padrão: eu). Não use junto com "lista".' },
+      lista: { type: 'string', description: 'Nome da lista do quadro do escritório (ex.: PLANILHA SEMANAL). O cartão fica na lista, sem responsável.' },
       prazo: { type: 'string', description: 'AAAA-MM-DD' },
       processo_id: { type: 'string', description: 'Id do processo (de buscar_processos), se for de um processo' },
       pendencia_motivo: { type: 'string', description: 'Só para a coluna com_pendencia' },
@@ -124,10 +140,13 @@ export const KANBAN_ESCRITA: Ferramenta[] = [
     async executar(args, ctx) {
       const titulo = texto(args.titulo, 300)
       if (!titulo) throw new Error('Informe o título do cartão.')
+      const nomeLista = texto(args.lista, 120)
+      if (nomeLista && texto(args.responsavel, 120)) throw new Error('Escolha a lista OU o responsável: o cartão vai para a pessoa ou fica na lista.')
+      const lista = nomeLista ? await listaPorNome(ctx.db, nomeLista) : null
       const status = lerStatus(args.status) ?? 'a_fazer'
       const prioridade = lerPrioridade(args.prioridade) ?? 'media'
       const prazo = lerData(args.prazo) ?? null
-      const resp = texto(args.responsavel, 120) ? await perfilPorNome(ctx.db, String(args.responsavel)) : { id: ctx.userId, nome: ctx.nome }
+      const resp = lista ? null : texto(args.responsavel, 120) ? await perfilPorNome(ctx.db, String(args.responsavel)) : { id: ctx.userId, nome: ctx.nome }
       let processo: { id: string; numero_processo: string | null; titulo: string | null } | null = null
       if (args.processo_id) {
         const pid = String(args.processo_id)
@@ -138,7 +157,7 @@ export const KANBAN_ESCRITA: Ferramenta[] = [
       }
       const descricao = [texto(args.descricao, 4000), marca(ctx.nome)].filter(Boolean).join('\n\n')
       const resumo = {
-        criar_cartao: titulo, coluna: status, prioridade, responsavel: resp.nome, prazo,
+        criar_cartao: titulo, coluna: status, prioridade, ...(lista ? { lista: lista.trello_list_name } : {}), responsavel: resp?.nome ?? null, prazo,
         processo: processo ? `${processo.numero_processo ?? ''} ${processo.titulo ?? ''}`.trim() : null,
         pendencia: status === 'com_pendencia' ? texto(args.pendencia_motivo, 500) : null,
       }
@@ -147,14 +166,15 @@ export const KANBAN_ESCRITA: Ferramenta[] = [
       const sla = calculateSimpleSLA({ tipo: 'tarefa', origem: 'manual', data: prazo, status, prioridade })
       const agora = new Date().toISOString()
       const { data: criado, error } = await ctx.db.from('kanban_tasks').insert({
-        titulo, descricao, tipo: 'tarefa', criado_por: ctx.userId, status, prioridade, responsavel_id: resp.id,
+        titulo, descricao, tipo: 'tarefa', criado_por: ctx.userId, status, prioridade, responsavel_id: resp?.id ?? null,
+        trello_list_id: lista?.trello_list_id ?? null, trello_list_nome: lista?.trello_list_name ?? null, trello_list_pos: lista?.posicao ?? null,
         processo_id: processo?.id ?? null, numero_processo: processo?.numero_processo ?? null, origem: 'manual', data: prazo,
         pendencia_motivo: status === 'com_pendencia' ? texto(args.pendencia_motivo, 500) : null,
         ordem: maxRow ? Number(maxRow.ordem) + 1 : 0, sla_level: sla.sla_level, sla_due_at: sla.sla_due_at, updated_at: agora,
         concluido_em: status === 'concluido' ? agora : null,
       }).select('id').single()
       if (error) throw new Error(error.message)
-      await ctx.db.from('kanban_historico').insert({ task_id: criado.id, usuario_id: ctx.userId, acao: 'criacao', para_status: status, para_responsavel_id: resp.id })
+      await ctx.db.from('kanban_historico').insert({ task_id: criado.id, usuario_id: ctx.userId, acao: 'criacao', para_status: status, para_responsavel_id: resp?.id ?? null })
       return { gravado: true, id: criado.id, ...resumo }
     },
   },

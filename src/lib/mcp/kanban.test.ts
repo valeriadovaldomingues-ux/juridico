@@ -7,14 +7,14 @@ const f = (n: string) => [...FERRAMENTAS, ...FERRAMENTAS_ESCRITA].find(x => x.na
 const ctx = (db: unknown, role = 'advogado') => ({ db, userId: 'u1', nome: 'Tuane', role, podeEscrever: true }) as never
 
 type Registro = { t: string; op: string; v?: unknown }
-function dbFalso(cartao: Record<string, unknown> | null, opcoes: { perfis?: unknown[]; horas?: unknown[] } = {}) {
+function dbFalso(cartao: Record<string, unknown> | null, opcoes: { perfis?: unknown[]; horas?: unknown[]; listas?: unknown[] } = {}) {
   const log: Registro[] = []
   const db = {
     from: (t: string) => {
       const c: Record<string, unknown> = {}
       for (const m of ['eq', 'neq', 'ilike', 'order', 'limit', 'select']) c[m] = () => c
       c.maybeSingle = async () => ({ data: t === 'kanban_tasks' || t === 'agenda_items' ? cartao : null, error: null })
-      c.then = (r: (v: unknown) => void) => r({ data: t === 'profiles' ? (opcoes.perfis ?? []) : t === 'agenda_time_entries' ? (opcoes.horas ?? []) : (cartao ? [cartao] : []), error: null })
+      c.then = (r: (v: unknown) => void) => r({ data: t === 'profiles' ? (opcoes.perfis ?? []) : t === 'agenda_time_entries' ? (opcoes.horas ?? []) : t === 'trello_list_mappings' ? (opcoes.listas ?? []) : (cartao ? [cartao] : []), error: null })
       c.insert = (v: unknown) => { log.push({ t, op: 'insert', v }); return { select: () => ({ single: async () => ({ data: { id: 'novo' }, error: null }) }), then: (r: (v: unknown) => void) => r({ error: null }) } }
       c.update = (v: unknown) => { log.push({ t, op: 'update', v }); return { eq: async () => ({ error: null }) } }
       c.delete = () => { log.push({ t, op: 'delete' }); return { eq: async () => ({ error: null }) } }
@@ -91,6 +91,57 @@ describe('criar_cartao_kanban', () => {
   })
   it('exige título', async () => {
     await expect(f('criar_cartao_kanban').executar({}, ctx(dbFalso(null).db))).rejects.toThrow(/título/)
+  })
+})
+
+describe('criar_cartao_kanban em uma lista do quadro (ex.: PLANILHA SEMANAL)', () => {
+  const listas = [
+    { trello_list_id: 'L-sem', trello_list_name: 'PLANILHA SEMANAL', posicao: 496743, kanban_status: 'a_fazer', profile_id: null },
+    { trello_list_id: 'L-civ', trello_list_name: 'PRAZOS CÍVEIS', posicao: 962741, kanban_status: 'a_fazer', profile_id: null },
+    { trello_list_id: 'L-con', trello_list_name: 'CONCLUÍDOS', posicao: 1099189, kanban_status: 'concluido', profile_id: null },
+    { trello_list_id: 'L-pes', trello_list_name: 'Marcelo', posicao: 1, kanban_status: 'a_fazer', profile_id: 'u9' },
+  ]
+  const criar = (args: Record<string, unknown>, db = dbFalso(null, { listas })) => ({ db, r: f('criar_cartao_kanban').executar({ titulo: 'Revisar processo X', ...args }, ctx(db.db)) })
+
+  it('a prévia mostra a lista e que não há responsável; nada é gravado', async () => {
+    const { db, r } = criar({ lista: 'planilha semanal' })
+    expect(await r).toMatchObject({ resumo: { lista: 'PLANILHA SEMANAL', responsavel: null } })
+    expect(db.log).toHaveLength(0)
+  })
+
+  it('grava o cartão na lista, sem responsável, com nome e posição da lista (como a tela faz)', async () => {
+    const { db, r } = criar({ lista: 'PLANILHA SEMANAL', confirmar: true })
+    await r
+    expect(db.log.find(l => l.t === 'kanban_tasks')!.v).toMatchObject({
+      responsavel_id: null, trello_list_id: 'L-sem', trello_list_nome: 'PLANILHA SEMANAL', trello_list_pos: 496743, origem: 'manual', criado_por: 'u1',
+    })
+    expect(db.log.find(l => l.t === 'kanban_historico')!.v).toMatchObject({ acao: 'criacao', para_responsavel_id: null })
+  })
+
+  it('o nome da lista aceita maiúsculas, acento e parte do nome', async () => {
+    const { db, r } = criar({ lista: 'prazos civeis', confirmar: true })
+    await r
+    expect(db.log.find(l => l.t === 'kanban_tasks')!.v).toMatchObject({ trello_list_id: 'L-civ' })
+  })
+
+  it('lista que não existe: erro que mostra as listas válidas (sem a de concluídos nem a de pessoa)', async () => {
+    const { r } = criar({ lista: 'INEXISTENTE', confirmar: true })
+    await expect(r).rejects.toThrow(/PLANILHA SEMANAL.*PRAZOS CÍVEIS/)
+    await expect(criar({ lista: 'INEXISTENTE' }).r).rejects.not.toThrow(/CONCLUÍDOS|Marcelo/)
+  })
+
+  it('lista de pessoa ou de concluídos não vale: para isso use responsável ou status', async () => {
+    await expect(criar({ lista: 'Marcelo', confirmar: true }).r).rejects.toThrow(/Não encontrei a lista/)
+    await expect(criar({ lista: 'CONCLUÍDOS', confirmar: true }).r).rejects.toThrow(/Não encontrei a lista/)
+  })
+
+  it('nome que bate com mais de uma lista pede o nome completo', async () => {
+    const db = dbFalso(null, { listas: [...listas, { trello_list_id: 'L-sem2', trello_list_name: 'PLANILHA SEMANAL 2', posicao: 5, kanban_status: 'a_fazer', profile_id: null }] })
+    await expect(criar({ lista: 'semanal', confirmar: true }, db).r).rejects.toThrow(/mais de uma lista/i)
+  })
+
+  it('lista e responsável juntos: erro (o cartão vai para a pessoa OU para a lista)', async () => {
+    await expect(criar({ lista: 'PLANILHA SEMANAL', responsavel: 'Marcelo', confirmar: true }).r).rejects.toThrow(/lista OU/i)
   })
 })
 
