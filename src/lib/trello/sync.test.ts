@@ -311,7 +311,23 @@ describe('camposDoTrello: regra por campo entre PEDV e Trello', () => {
     const c = camposDoTrello({ ...base, existente: concluido }, true, agora, null)
     expect(c).not.toHaveProperty('status')
     expect(c).not.toHaveProperty('responsavel_id')
-    expect(camposDoTrello({ ...base, existente: { ...concluido, trello_list_id: 'outra' } }, true, agora, null)).toMatchObject({ status: 'a_fazer' })
+  })
+  it('concluído no PEDV e movido de lista no Trello: continua concluído (o responsável acompanha a nova lista)', () => {
+    const concluido = { ...existente, status: 'concluido', trello_list_id: 'outra' }
+    for (const forcar of [false, true]) {
+      const c = camposDoTrello({ ...base, existente: concluido }, forcar, agora, null)
+      expect(c).not.toHaveProperty('status')
+      expect(c).toMatchObject({ responsavel_id: 'marcelo', trello_list_id: 'list-marcelo', updated_at: agora })
+    }
+  })
+  it('concluído no PEDV e com outro membro no Trello: continua concluído', () => {
+    const concluido = { ...existente, status: 'concluido', trello_member_id: 'm-outro' }
+    expect(camposDoTrello({ ...base, existente: concluido }, false, agora, null)).not.toHaveProperty('status')
+  })
+  it('estava na lista de concluídos do Trello e saiu dela: aí sim reabre (foi a decisão de quem mexeu lá)', () => {
+    const naListaDeConcluidos = { ...existente, status: 'concluido', trello_list_id: 'list-concluidos' }
+    const c = camposDoTrello({ ...base, existente: naListaDeConcluidos, listaAnteriorConcluida: true }, false, agora, null)
+    expect(c).toMatchObject({ status: 'a_fazer', responsavel_id: 'marcelo' })
   })
 })
 
