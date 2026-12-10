@@ -51,7 +51,7 @@ describe('acesso por usuário — Marcelo (advogado)', () => {
   })
 
   it('administrativo e comercial não mudam', () => {
-    expect(getAllowedRoutes('administrativo')).toEqual(['/kanban', '/inpi', '/horas', '/reunioes'])
+    expect(getAllowedRoutes('administrativo')).toEqual(['/kanban', '/inpi', '/horas', '/reunioes', '/consultorias'])
     expect(roleCanAccessRoute('administrativo', '/processos')).toBe(false)
     expect(roleCanAccessRoute('comercial', '/comercial')).toBe(true)
   })
@@ -93,7 +93,7 @@ describe('acesso por usuário — Célio (administrativo com Financeiro)', () =>
     const rotas = getAllowedRoutes('administrativo', CELIO)
     expect(rotas).toContain('/financeiro')
     expect(rotas).not.toContain('/financeiro/cobrancas')
-    expect(rotas).toEqual(expect.arrayContaining(['/kanban', '/inpi', '/horas', '/reunioes']))
+    expect(rotas).toEqual(expect.arrayContaining(['/kanban', '/inpi', '/horas', '/reunioes', '/consultorias']))
   })
 
   it('acessa /financeiro e /financeiro/despesas; Cobranças é barrada', () => {

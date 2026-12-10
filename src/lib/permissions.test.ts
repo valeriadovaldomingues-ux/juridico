@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ALLOWED_ROUTES, can, getAllowedRoutes } from './permissions'
+import { ALLOWED_ROUTES, can, getAllowedRoutes, roleCanAccessRoute } from './permissions'
 import { canAnalyzeWithAurora } from './central-arquivos'
 
 describe('Ferramentas PDF permissioning', () => {
@@ -97,6 +97,19 @@ describe('Reuniões PEDV (/reunioes)', () => {
   it('comercial e cliente do portal não têm', () => {
     expect(ALLOWED_ROUTES.comercial).not.toContain('/reunioes')
     expect(ALLOWED_ROUTES.cliente).not.toContain('/reunioes')
+  })
+})
+
+describe('Consultorias (/consultorias) — aberto a toda a equipe', () => {
+  it.each(['estagiario', 'comercial', 'administrativo', 'advogado', 'gerente', 'socio'] as const)('%s tem /consultorias no menu e acessa', (role) => {
+    expect(ALLOWED_ROUTES[role]).toContain('/consultorias')
+    expect(getAllowedRoutes(role, null)).toContain('/consultorias')
+    expect(roleCanAccessRoute(role, '/consultorias')).toBe(true)
+    expect(roleCanAccessRoute(role, '/consultorias/abc')).toBe(true)
+  })
+
+  it('cliente do portal não tem', () => {
+    expect(ALLOWED_ROUTES.cliente).not.toContain('/consultorias')
   })
 })
 
