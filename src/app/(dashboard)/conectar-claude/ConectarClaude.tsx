@@ -85,7 +85,8 @@ export default function ConectarClaude() {
         <h2 className="text-[14px] font-semibold text-[#0f1923]">O que ele consegue consultar</h2>
         <ul className="list-disc pl-5 text-[12px] text-[#374151] space-y-0.5">
           <li><strong>agenda</strong> e <strong>prazos</strong> — compromissos, prazos e audiências</li>
-          <li><strong>buscar_clientes</strong> — acha o cliente por nome ou CPF/CNPJ (para lançar consultoria sem processo)</li>
+          <li><strong>buscar_clientes</strong> — acha o cliente por nome ou CPF/CNPJ (para criar consultoria ou lançar horas sem processo)</li>
+          <li><strong>buscar_consultorias</strong> e <strong>ver_consultoria</strong> — consultorias da área Consultorias: pedido, e-mails, respostas e horas (sem valores)</li>
           <li><strong>buscar_processos</strong> e <strong>ver_processo</strong> — número, cliente, partes, andamentos</li>
           <li><strong>publicacoes</strong> — publicações recentes e prazos detectados</li>
           <li><strong>kanban</strong> — cartões do Kanban (os meus por padrão; filtra por responsável, coluna e texto)</li>
@@ -98,7 +99,9 @@ export default function ConectarClaude() {
         <ul className="list-disc pl-5 text-[12px] text-[#374151] space-y-0.5">
           <li><strong>criar_andamento</strong> — registra andamento no processo</li>
           <li><strong>atualizar_andamento</strong> — corrige título, descrição, tipo ou data de um andamento já lançado (advogado, gerente, sócio e estagiário); o antes e o depois ficam no histórico</li>
-          <li><strong>lancar_horas</strong> — lança o tempo gasto na aba Horas (processo, ou só o cliente quando for consultoria sem processo; data, responsável, descrição e tempo), avisando se já houver lançamento parecido</li>
+          <li><strong>lancar_horas</strong> — lança o tempo gasto na aba Horas (processo, ou só o cliente quando for outro trabalho sem processo; data, responsável, descrição e tempo), avisando se já houver lançamento parecido</li>
+          <li><strong>criar_consultoria</strong> — cria a consultoria na área Consultorias e lança as horas juntas (com a pergunta do cliente e a nossa resposta, se houver); as horas entram no relatório do cliente e a consultoria <strong>não</strong> vai para a Agenda</li>
+          <li><strong>lancar_horas_consultoria</strong> e <strong>adicionar_registro_consultoria</strong> — mais horas, ou mais um e-mail/resposta/anotação, numa consultoria que já existe</li>
           <li><strong>criar_compromisso</strong>, <strong>concluir_compromisso</strong> e <strong>excluir_compromisso</strong> — agenda (tarefa, prazo, audiência com até 2 responsáveis); advogado, gerente, administrativo e sócio excluem compromissos pendentes de qualquer pessoa (como na tela, avisando se há horas ligadas); os demais só os que criaram pelo conector</li>
           <li><strong>criar_cartao_kanban</strong>, <strong>atualizar_cartao_kanban</strong> e <strong>excluir_cartao_kanban</strong> — Kanban: cria cartão, move de coluna, muda prioridade, responsável, prazo ou arquiva; exclui cartões do sistema (os que vieram do Trello só se arquivam). O histórico do cartão é registrado</li>
           <li><strong>cadastrar_cliente</strong> e <strong>atualizar_cliente</strong></li>
