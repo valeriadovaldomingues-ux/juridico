@@ -142,12 +142,22 @@ export default function RelatorioCliente({ cliente, profiles }: Props) {
             )}
           </div>
         </div>
-        <button
-          onClick={() => window.print()}
-          className="flex items-center gap-1.5 px-3 py-2 text-[11px] text-[#6b7280] hover:text-[#374151] border border-[#e5e7eb] bg-white rounded-xl hover:bg-[#f9fafb] transition-colors shrink-0"
-        >
-          <Printer size={12} /> Imprimir
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <a
+            href={`/api/relatorios/sintetico?cliente_id=${encodeURIComponent(cliente.id)}`}
+            download
+            title="PDF com todos os processos (partes e andamentos) e todas as consultorias deste cliente"
+            className="flex items-center gap-1.5 px-3 py-2 text-[11px] font-semibold text-white bg-[#145A5B] hover:bg-[#0f4748] rounded-xl transition-colors"
+          >
+            <Download size={12} /> Gerar PDF completo
+          </a>
+          <button
+            onClick={() => window.print()}
+            className="flex items-center gap-1.5 px-3 py-2 text-[11px] text-[#6b7280] hover:text-[#374151] border border-[#e5e7eb] bg-white rounded-xl hover:bg-[#f9fafb] transition-colors"
+          >
+            <Printer size={12} /> Imprimir
+          </button>
+        </div>
       </div>
 
       {/* Filtros do relatório */}

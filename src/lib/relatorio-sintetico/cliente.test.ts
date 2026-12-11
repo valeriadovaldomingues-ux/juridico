@@ -14,6 +14,8 @@ describe('relatório sintético — versão cliente', () => {
     expect(p.advogado).toBeNull()
     expect(p.contrario).toBeNull()
     expect(p.cliente).toBeNull()
+    expect(p.trabalho).toBeUndefined() // tarefas e prazos internos nunca vão para o PDF do Portal do Cliente
+    expect(r.consultorias).toBeUndefined()
     expect(JSON.stringify(r)).not.toMatch(/ESTRATEGIA|987654|TEXTO INTERNO|nervoso|nota interna|529\.982|José Vínculo|Aurora|IA/)
   })
 
