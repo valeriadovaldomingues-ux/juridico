@@ -23,6 +23,7 @@ const corta = (v: unknown, n: number) => (typeof v === 'string' && v.length > n 
 const um = <T,>(v: T | T[] | null | undefined): T | null => (Array.isArray(v) ? v[0] ?? null : v ?? null)
 
 import { KANBAN_LEITURA } from './ferramentas-kanban'
+import { CONSULTORIAS_LEITURA } from './ferramentas-consultorias'
 
 export const FERRAMENTAS: Ferramenta[] = [
   {
@@ -195,4 +196,5 @@ export const FERRAMENTAS: Ferramenta[] = [
     },
   },
   ...KANBAN_LEITURA,
+  ...CONSULTORIAS_LEITURA,
 ]
