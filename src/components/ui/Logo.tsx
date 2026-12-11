@@ -1,5 +1,7 @@
 'use client'
 
+import { Cormorant_Garamond } from 'next/font/google'
+
 /**
  * Componente de logo do sistema Pessoa e do Val.
  *
@@ -11,10 +13,20 @@
  *   - "compact"  → assinatura compacta
  */
 
+// A letra do logo é a mesma do site; é carregada só aqui, o resto do sistema não muda.
+const letraDaMarca = Cormorant_Garamond({ subsets: ['latin'], weight: ['500'], display: 'swap' })
+
 type LogoVariant = 'sidebar' | 'login' | 'icon' | 'complete' | 'compact'
 type LogoTone = 'dark' | 'light'
 
 const LOGO_SRC = '/logo-pedv-tv.jpeg'
+/** Só o P&V, claro e sem fundo (o mesmo do site do escritório): para usar sobre o azul. */
+const MONOGRAMA_SRC = '/logo-pv-monograma.png'
+
+function Monograma({ className }: { className: string }) {
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={MONOGRAMA_SRC} alt="P&V" width={247} height={200} className={className} />
+}
 
 function LogoImg({
   className,
@@ -68,14 +80,13 @@ export default function Logo({
   }
 
   if (variant === 'sidebar') {
+    // Mesmo desenho do cabeçalho do site: P&V, um traço fino e o nome ao lado.
     return (
-      <div className="flex items-center gap-2.5">
-        <div className="w-9 h-9 rounded-lg border border-[var(--color-copper)]/25 bg-[var(--color-copper)]/10 flex items-center justify-center flex-shrink-0 overflow-hidden">
-          <LogoImg height={36} width={36} className="h-full w-full object-cover" />
-        </div>
-        <div>
-          <p className="font-brand text-white font-semibold text-[17px] leading-none">Pessoa e do Val</p>
-          <p className="text-[var(--color-copper)]/70 text-[8px] mt-0.5 tracking-[0.16em] uppercase">Advocacia</p>
+      <div className="flex items-center gap-2 md:gap-2.5">
+        <Monograma className="h-9 md:h-10 w-auto flex-shrink-0" />
+        <div className="flex flex-col leading-none border-l border-white/20 pl-2 md:pl-2.5 whitespace-nowrap">
+          <span className={`${letraDaMarca.className} text-white text-[16px] leading-none tracking-wide`}>Pessoa e do Val</span>
+          <span className="text-[var(--color-copper)] text-[8.5px] mt-1 tracking-[0.25em] uppercase">Advocacia</span>
         </div>
       </div>
     )
@@ -85,10 +96,10 @@ export default function Logo({
   return (
     <div className="inline-flex flex-col items-center gap-3">
       <div className="h-20 w-20 rounded-2xl bg-[var(--color-sidebar)] flex items-center justify-center shadow-lg overflow-hidden border border-[var(--color-border)]">
-        <LogoImg height={80} width={80} className="h-full w-full object-cover" />
+        <Monograma className="h-12 w-auto" />
       </div>
       <div className="text-center">
-        <h1 className={`font-brand text-[22px] font-semibold leading-none ${textPrimary}`}>Pessoa e do Val</h1>
+        <h1 className={`${letraDaMarca.className} text-[24px] leading-none ${textPrimary}`}>Pessoa e do Val</h1>
         <p className={`text-[10px] mt-1 tracking-[0.16em] uppercase ${textAccent}`}>Advocacia</p>
       </div>
     </div>
