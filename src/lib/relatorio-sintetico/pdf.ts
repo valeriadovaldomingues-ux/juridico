@@ -1,7 +1,8 @@
 import { PDFDocument, rgb, type PDFFont, type PDFPage } from 'pdf-lib'
 import { wrapText, getLogoBytes } from '@/lib/documentos-pecas/pdf'
 import { embedCarlito, TAM_TEXTO } from '@/lib/pdf/fonte'
-import type { ProcessoRel, RelatorioSintetico } from './dados'
+import type { ProcessoRel, RelatorioSintetico, TrabalhoRel } from './dados'
+import { resumoDoProcesso } from './resumo'
 
 // Folha timbrada e margens das peças; fonte Carlito 12 (Calibri), como todos os PDFs.
 const LARGURA = 595.28
@@ -64,6 +65,14 @@ export interface OpcoesRelatorioPdf {
   titulo?: string
 }
 
+const LIMITE_EM_ABERTO = 15
+
+/** `hoje` só vai para o que está em aberto: o concluído nunca é marcado como vencido. */
+export function linhaDeTrabalho(t: TrabalhoRel, hoje?: string): string {
+  const vencido = hoje && t.dataIso && t.dataIso < hoje ? ' [VENCIDO]' : ''
+  return `${t.tipo} — ${t.titulo}${t.data ? ` (${t.data})` : ''}${t.responsavel ? ` — ${t.responsavel}` : ''}${vencido}`
+}
+
 const tempoTexto = (min: number) => (min <= 0 ? 'sem horas lançadas' : `${Math.floor(min / 60)}h${String(min % 60).padStart(2, '0')}`)
 
 export async function gerarRelatorioSinteticoPdf(r: RelatorioSintetico, opcoes: OpcoesRelatorioPdf = {}): Promise<Uint8Array> {
@@ -120,6 +129,35 @@ export async function gerarRelatorioSinteticoPdf(r: RelatorioSintetico, opcoes: 
     y -= 2
     for (const [rotulo, valor] of camposDoProcesso(p)) paragrafo(rotulo, valor)
 
+    const interno = !!p.trabalho
+    if (p.trabalho) {
+      const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(r.emitidoEm)
+      y -= 4
+      garantir(4)
+      linha('SITUAÇÃO ATUAL', { negrito: true })
+      paragrafo(null, resumoDoProcesso(p, r.emitidoEm), 8)
+
+      y -= 4
+      garantir(4)
+      linha('ÚLTIMO ANDAMENTO', { negrito: true })
+      const ultimo = p.andamentos[0]
+      paragrafo(null, ultimo ? `${ultimo.data} — ${ultimo.tipo}: ${ultimo.descricao}` : 'Nenhum andamento registrado.', 8)
+
+      y -= 4
+      garantir(4)
+      linha(`EM ABERTO (${p.trabalho.emAberto.length})`, { negrito: true })
+      if (p.trabalho.emAberto.length === 0) paragrafo(null, 'Nenhum prazo, audiência ou tarefa em aberto.', 8)
+      for (const t of p.trabalho.emAberto.slice(0, LIMITE_EM_ABERTO)) paragrafo(null, `• ${linhaDeTrabalho(t, hoje)}`, 8)
+      if (p.trabalho.emAberto.length > LIMITE_EM_ABERTO) paragrafo(null, `e mais ${p.trabalho.emAberto.length - LIMITE_EM_ABERTO} em aberto.`, 8)
+
+      if (p.trabalho.concluidos.length) {
+        y -= 4
+        garantir(4)
+        linha('CONCLUÍDOS RECENTEMENTE', { negrito: true })
+        for (const t of p.trabalho.concluidos) paragrafo(null, `• ${linhaDeTrabalho(t)}`, 8)
+      }
+    }
+
     if (p.partes.length) {
       y -= 4
       garantir(3)
@@ -129,9 +167,11 @@ export async function gerarRelatorioSinteticoPdf(r: RelatorioSintetico, opcoes: 
 
     y -= 4
     garantir(3)
-    linha('DADOS DO ANDAMENTO', { negrito: true })
+    linha(interno ? 'HISTÓRICO DE ANDAMENTOS' : 'DADOS DO ANDAMENTO', { negrito: true })
+    const historico = interno ? p.andamentos.slice(1) : p.andamentos
     if (p.andamentos.length === 0) paragrafo(null, 'Nenhum andamento registrado.', 8)
-    for (const a of p.andamentos) paragrafo(null, `${a.data} — ${a.tipo}: ${a.descricao}`, 8)
+    else if (historico.length === 0) paragrafo(null, 'Sem andamentos anteriores ao último.', 8)
+    for (const a of historico) paragrafo(null, `${a.data} — ${a.tipo}: ${a.descricao}`, 8)
     y -= 10
   }
 

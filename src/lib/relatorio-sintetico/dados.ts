@@ -25,8 +25,12 @@ export interface ProcessoRel {
   qualificacaoDaPessoa: string | null
   contrario: string | null
   partes: ParteRel[]
-  andamentos: AndamentoRel[]
+  andamentos: AndamentoRel[] // do mais recente para o mais antigo
+  /** O que está sendo feito no processo. Só vem nos relatórios internos; o do Portal do Cliente nunca preenche. */
+  trabalho?: { emAberto: TrabalhoRel[]; concluidos: TrabalhoRel[] }
 }
+/** Prazo, audiência ou tarefa ligada ao processo (Agenda e quadro de tarefas). */
+export interface TrabalhoRel { tipo: string; titulo: string; data: string | null; dataIso: string | null; responsavel: string | null }
 /** Consultoria da empresa no relatório: sem valores em dinheiro (só o tempo). */
 export interface ConsultoriaRel {
   titulo: string
@@ -146,6 +150,40 @@ async function consultoriasDaEmpresa(supabase: SupabaseClient, clienteId: string
     }))
 }
 
+const TIPOS_AGENDA: Record<string, string> = { audiencia: 'Audiência', prazo: 'Prazo', prazo_processual: 'Prazo', tarefa: 'Tarefa', evento: 'Evento', pericia: 'Perícia' }
+
+/** Prazos, audiências e tarefas de cada processo: o que está em aberto e os últimos concluídos (Agenda + quadro, sem repetir nem trazer cancelado/arquivado). */
+async function trabalhoDosProcessos(supabase: SupabaseClient, ids: string[]): Promise<Map<string, { emAberto: TrabalhoRel[]; concluidos: TrabalhoRel[] }>> {
+  const agenda: { id: string; processo_id: string; tipo: string; titulo: string; status: string; data_inicio: string | null; prazo_final: string | null; responsavel: string | null }[] = []
+  const cartoes: { processo_id: string; titulo: string; status: string; prazo: string | null; responsavel: string | null; arquivado: boolean | null; agenda_item_id: string | null }[] = []
+  for (const grupo of em(ids, 80)) {
+    agenda.push(...await todasAsLinhas((de, ate) => supabase.from('agenda_items').select('id, processo_id, tipo, titulo, status, data_inicio, prazo_final, responsavel').in('processo_id', grupo).range(de, ate)))
+    cartoes.push(...await todasAsLinhas((de, ate) => supabase.from('kanban_tasks').select('processo_id, titulo, status, prazo, responsavel, arquivado, agenda_item_id').in('processo_id', grupo).range(de, ate)))
+  }
+  const idsDaAgenda = new Set(agenda.map(a => a.id))
+  const dados: { processo_id: string; concluido: boolean; item: TrabalhoRel }[] = []
+  for (const a of agenda) {
+    if (a.status === 'cancelado') continue
+    const iso = (a.prazo_final ?? a.data_inicio)?.slice(0, 10) ?? null
+    dados.push({ processo_id: a.processo_id, concluido: a.status === 'concluido', item: { tipo: TIPOS_AGENDA[a.tipo] ?? 'Tarefa', titulo: a.titulo, data: iso ? brData(iso) : null, dataIso: iso, responsavel: a.responsavel } })
+  }
+  for (const c of cartoes) {
+    if (c.arquivado || (c.agenda_item_id && idsDaAgenda.has(c.agenda_item_id))) continue
+    const iso = c.prazo?.slice(0, 10) ?? null
+    dados.push({ processo_id: c.processo_id, concluido: c.status === 'concluido', item: { tipo: 'Tarefa', titulo: c.titulo, data: iso ? brData(iso) : null, dataIso: iso, responsavel: c.responsavel } })
+  }
+  const porData = (dir: 1 | -1) => (a: TrabalhoRel, b: TrabalhoRel) =>
+    a.dataIso && b.dataIso ? dir * a.dataIso.localeCompare(b.dataIso) : a.dataIso ? -1 : b.dataIso ? 1 : 0
+  const mapa = new Map<string, { emAberto: TrabalhoRel[]; concluidos: TrabalhoRel[] }>()
+  for (const d of dados) {
+    const lista = mapa.get(d.processo_id) ?? { emAberto: [], concluidos: [] }
+    ;(d.concluido ? lista.concluidos : lista.emAberto).push(d.item)
+    mapa.set(d.processo_id, lista)
+  }
+  for (const l of mapa.values()) { l.emAberto.sort(porData(1)); l.concluidos.sort(porData(-1)); l.concluidos = l.concluidos.slice(0, 5) }
+  return mapa
+}
+
 /** Dados do processo, partes e andamentos de cada processo (comum aos relatórios por pessoa e por empresa). */
 async function montarProcessosRel(supabase: SupabaseClient, ids: string[], qualificacaoPorProcesso: Map<string, string | null>): Promise<ProcessoRel[]> {
   if (ids.length === 0) return []
@@ -162,6 +200,7 @@ async function montarProcessosRel(supabase: SupabaseClient, ids: string[], quali
   const { data: perfis } = await supabase.from('profiles').select('id, nome')
   const nomePerfil = new Map((perfis ?? []).map(p => [p.id as string, p.nome as string]))
 
+  const trabalhoPor = await trabalhoDosProcessos(supabase, ids)
   const partesPor = new Map<string, ParteRel[]>()
   for (const p of partes) {
     const lista = partesPor.get(p.processo_id) ?? []
@@ -201,6 +240,7 @@ async function montarProcessosRel(supabase: SupabaseClient, ids: string[], quali
       contrario: contrarios.length ? contrarios.join('; ') : null,
       partes: todas,
       andamentos: fallback ? [fallback] : ands,
+      trabalho: trabalhoPor.get(id) ?? { emAberto: [], concluidos: [] },
     }
   })
   saida.sort((a, b) => (a.status === 'ativo' ? 0 : 1) - (b.status === 'ativo' ? 0 : 1) || a.numero.localeCompare(b.numero, 'pt-BR', { numeric: true }))
