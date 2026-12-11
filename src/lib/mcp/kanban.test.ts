@@ -6,7 +6,7 @@ const ID = '44444444-4444-4444-4444-444444444444'
 const f = (n: string) => [...FERRAMENTAS, ...FERRAMENTAS_ESCRITA].find(x => x.name === n)!
 const ctx = (db: unknown, role = 'advogado') => ({ db, userId: 'u1', nome: 'Tuane', role, podeEscrever: true }) as never
 
-type Registro = { t: string; op: string; v?: unknown }
+type Registro = { t: string; op: string; v?: unknown; filtros?: Array<[string, unknown]> }
 function dbFalso(cartao: Record<string, unknown> | null, opcoes: { perfis?: unknown[]; horas?: unknown[]; listas?: unknown[] } = {}) {
   const log: Registro[] = []
   const db = {
@@ -16,7 +16,14 @@ function dbFalso(cartao: Record<string, unknown> | null, opcoes: { perfis?: unkn
       c.maybeSingle = async () => ({ data: t === 'kanban_tasks' || t === 'agenda_items' ? cartao : null, error: null })
       c.then = (r: (v: unknown) => void) => r({ data: t === 'profiles' ? (opcoes.perfis ?? []) : t === 'agenda_time_entries' ? (opcoes.horas ?? []) : t === 'trello_list_mappings' ? (opcoes.listas ?? []) : (cartao ? [cartao] : []), error: null })
       c.insert = (v: unknown) => { log.push({ t, op: 'insert', v }); return { select: () => ({ single: async () => ({ data: { id: 'novo' }, error: null }) }), then: (r: (v: unknown) => void) => r({ error: null }) } }
-      c.update = (v: unknown) => { log.push({ t, op: 'update', v }); return { eq: async () => ({ error: null }) } }
+      c.update = (v: unknown) => {
+        const reg: Registro = { t, op: 'update', v, filtros: [] }; log.push(reg)
+        const r: Record<string, unknown> = {}
+        r.eq = (col: string, val: unknown) => { reg.filtros!.push([col, val]); return r }
+        r.select = async () => ({ data: [{ id: 'x' }], error: null })
+        r.then = (ok: (v: unknown) => void) => ok({ error: null })
+        return r
+      }
       c.delete = () => { log.push({ t, op: 'delete' }); return { eq: async () => ({ error: null }) } }
       return c
     },
@@ -177,5 +184,33 @@ describe('excluir_compromisso (regra de perfil)', () => {
   })
   it('concluído nunca é excluído, nem por advogado', async () => {
     await expect(f('excluir_compromisso').executar({ id: ID }, ctx(dbFalso({ ...item, status: 'concluido' }).db, 'advogado'))).rejects.toThrow(/concluído/)
+  })
+})
+
+describe('atualizar_cartao_kanban: concluir dá baixa na Agenda', () => {
+  const ligado = { ...cartao, agenda_item_id: 'ag-1', origem: 'agenda' }
+  const baixasNaAgenda = (log: Registro[]) => log.filter(l => l.t === 'agenda_items' && l.op === 'update')
+
+  it('cartão ligado a um compromisso: concluir conclui o compromisso (só se pendente)', async () => {
+    const { db, log } = dbFalso(ligado)
+    await f('atualizar_cartao_kanban').executar({ id: ID, status: 'concluido', confirmar: true }, ctx(db))
+    expect(baixasNaAgenda(log)).toHaveLength(1)
+    expect(baixasNaAgenda(log)[0].v).toEqual({ status: 'concluido' })
+    expect(baixasNaAgenda(log)[0].filtros).toEqual([['id', 'ag-1'], ['status', 'pendente']])
+  })
+
+  it('sem confirmar não grava nada, nem na Agenda', async () => {
+    const { db, log } = dbFalso(ligado)
+    await f('atualizar_cartao_kanban').executar({ id: ID, status: 'concluido' }, ctx(db))
+    expect(log).toHaveLength(0)
+  })
+
+  it('cartão sem ligação, ou outra mudança de coluna, não mexe na Agenda', async () => {
+    const solto = dbFalso(cartao)
+    await f('atualizar_cartao_kanban').executar({ id: ID, status: 'concluido', confirmar: true }, ctx(solto.db))
+    const fazendo = dbFalso(ligado)
+    await f('atualizar_cartao_kanban').executar({ id: ID, status: 'fazendo', confirmar: true }, ctx(fazendo.db))
+    expect(baixasNaAgenda(solto.log)).toHaveLength(0)
+    expect(baixasNaAgenda(fazendo.log)).toHaveLength(0)
   })
 })

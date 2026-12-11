@@ -1,5 +1,6 @@
 import type { Ferramenta } from './ferramentas'
 import { calculateSimpleSLA } from '@/lib/kanban-sla'
+import { concluirItemDaAgenda } from '@/lib/kanban/agenda-do-cartao'
 
 // Kanban no conector MCP: o que a pessoa faz no quadro (ver, criar, mover/alterar e excluir cartões), com as mesmas regras
 // da tela: histórico em kanban_historico, SLA recalculado, concluido_em. Toda gravação é em duas etapas (confirmar=true).
@@ -14,7 +15,7 @@ const um = <T,>(v: T | T[] | null | undefined): T | null => (Array.isArray(v) ? 
 const semAcento = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 const marca = (nome: string) => `[registrado via Claude por ${nome}]`
 
-const SELECT_CARTAO = 'id, titulo, descricao, tipo, status, prioridade, data, origem, numero_processo, pendencia_motivo, responsavel_id, processo_id, arquivado, concluido_em, updated_at, trello_list_nome, responsavel:profiles!responsavel_id(id, nome), processo:processos!processo_id(id, numero_processo, titulo)'
+const SELECT_CARTAO = 'id, titulo, descricao, tipo, status, prioridade, data, origem, agenda_item_id, numero_processo, pendencia_motivo, responsavel_id, processo_id, arquivado, concluido_em, updated_at, trello_list_nome, responsavel:profiles!responsavel_id(id, nome), processo:processos!processo_id(id, numero_processo, titulo)'
 
 function previa(resumo: Record<string, unknown>) {
   return {
@@ -234,6 +235,8 @@ export const KANBAN_ESCRITA: Ferramenta[] = [
       }
       const { error } = await ctx.db.from('kanban_tasks').update(updates).eq('id', atual.id)
       if (error) throw new Error(error.message)
+      // Como na tela: cartão ligado a um compromisso da Agenda, ao ser concluído, conclui o compromisso.
+      if (mudar.status === 'concluido') await concluirItemDaAgenda(ctx.db, atual.agenda_item_id as string | null | undefined)
 
       const statusMudou = 'status' in mudar
       const respMudou = 'responsavel_id' in mudar

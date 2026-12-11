@@ -26,9 +26,16 @@ const LISTAS: Record<string, Record<string, unknown>> = {
   prazos: { trello_list_id: 'prazos', trello_list_name: 'PRAZOS CÍVEIS', posicao: 7 },
 }
 
-function supabaseFake(options: { current?: Record<string, unknown> } = {}) {
+type ConstrutorAgenda = {
+  update: (payload: Record<string, unknown>) => ConstrutorAgenda
+  eq: (coluna: string, valor: unknown) => ConstrutorAgenda
+  select: () => Promise<{ data: unknown; error: unknown }>
+}
+
+function supabaseFake(options: { current?: Record<string, unknown>; agendaFalha?: boolean } = {}) {
   const historicoInserts: unknown[] = []
   const updates: Array<Record<string, unknown>> = []
+  const agendaUpdates: Array<{ payload: Record<string, unknown>; filtros: Array<[string, unknown]> }> = []
 
   const taskBuilder: any = {
     select: vi.fn().mockReturnThis(),
@@ -49,6 +56,15 @@ function supabaseFake(options: { current?: Record<string, unknown> } = {}) {
   return {
     from: vi.fn((table: string) => {
       if (table === 'kanban_tasks') return taskBuilder
+      if (table === 'agenda_items') {
+        const registro: { payload: Record<string, unknown>; filtros: Array<[string, unknown]> } = { payload: {}, filtros: [] }
+        const agenda: ConstrutorAgenda = {
+          update: vi.fn((payload: Record<string, unknown>) => { registro.payload = payload; agendaUpdates.push(registro); return agenda }),
+          eq: vi.fn((c: string, v: unknown) => { registro.filtros.push([c, v]); return agenda }),
+          select: vi.fn(async () => options.agendaFalha ? { data: null, error: { message: 'sem permissão' } } : { data: [{ id: 'ag-1' }], error: null }),
+        }
+        return agenda
+      }
       if (table === 'kanban_historico') {
         return { insert: vi.fn((payload: unknown) => { historicoInserts.push(payload); return Promise.resolve({ error: null }) }) }
       }
@@ -65,6 +81,7 @@ function supabaseFake(options: { current?: Record<string, unknown> } = {}) {
     }),
     historicoInserts,
     updates,
+    agendaUpdates,
   }
 }
 
@@ -150,5 +167,51 @@ describe('PATCH /api/kanban-tasks/:id: arrastar para uma lista ou para "Sem resp
     const { res, supabase } = await mover(doTrello(), { destino_coluna: '__list__sumiu' })
     expect(res.status).toBe(400)
     expect(supabase.updates).toHaveLength(0)
+  })
+})
+
+describe('PATCH /api/kanban-tasks/:id: concluir o cartão dá baixa no item da Agenda', () => {
+  const doCartao = (extra: Record<string, unknown> = {}) => ({
+    status: 'a_fazer', responsavel_id: 'uid-deb', tipo: 'prazo', origem: 'agenda', data: '2026-12-20', prioridade: 'media',
+    sla_due_at: null, created_at: '2026-01-01', arquivado: false, agenda_item_id: 'ag-1', ...extra,
+  })
+  const enviar = async (current: Record<string, unknown>, body: unknown, opcoes: { agendaFalha?: boolean } = {}) => {
+    const supabase = supabaseFake({ current, ...opcoes })
+    mockCreateClient.mockResolvedValue(supabase)
+    const res = await PATCH(request(body) as never, { params: Promise.resolve({ id: 'task-1' }) })
+    return { res, supabase }
+  }
+
+  it('concluir o cartão conclui, na Agenda, o item ligado a ele (só se ainda estiver pendente)', async () => {
+    const { res, supabase } = await enviar(doCartao(), { status: 'concluido' })
+    expect(res.status).toBe(200)
+    expect(supabase.agendaUpdates).toHaveLength(1)
+    expect(supabase.agendaUpdates[0].payload).toEqual({ status: 'concluido' })
+    expect(supabase.agendaUpdates[0].filtros).toEqual([['id', 'ag-1'], ['status', 'pendente']])
+  })
+
+  it('cartão sem ligação com a Agenda não mexe na Agenda', async () => {
+    const { supabase } = await enviar(doCartao({ agenda_item_id: null, origem: 'manual' }), { status: 'concluido' })
+    expect(supabase.agendaUpdates).toHaveLength(0)
+  })
+
+  it('mudar para outra coluna, ou editar outra coisa, não mexe na Agenda', async () => {
+    const fazendo = await enviar(doCartao(), { status: 'fazendo' })
+    const titulo = await enviar(doCartao(), { titulo: 'Novo título' })
+    expect(fazendo.supabase.agendaUpdates).toHaveLength(0)
+    expect(titulo.supabase.agendaUpdates).toHaveLength(0)
+  })
+
+  it('cartão que já estava concluído não conclui a Agenda de novo', async () => {
+    const { supabase } = await enviar(doCartao({ status: 'concluido' }), { status: 'concluido' })
+    expect(supabase.agendaUpdates).toHaveLength(0)
+  })
+
+  it('se a Agenda não deixar gravar, o cartão continua concluído e a resposta é de sucesso', async () => {
+    const erro = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { res, supabase } = await enviar(doCartao(), { status: 'concluido' }, { agendaFalha: true })
+    expect(res.status).toBe(200)
+    expect(supabase.updates[0]).toMatchObject({ status: 'concluido' })
+    erro.mockRestore()
   })
 })

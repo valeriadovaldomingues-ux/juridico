@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server'
 import { apiGuard } from '@/lib/auth/api-guard'
 import { calculateSimpleSLA } from '@/lib/kanban-sla'
 import { camposDoDestino } from '@/lib/kanban/destino-cartao'
+import { concluirItemDaAgenda } from '@/lib/kanban/agenda-do-cartao'
 
 const ALLOWED: import('@/types').UserRole[] = ['estagiario', 'comercial', 'administrativo', 'advogado', 'gerente', 'socio']
 
@@ -23,7 +24,7 @@ export async function PATCH(
   // Busca estado atual para registrar histórico e recalcular SLA
   const { data: current } = await supabase
     .from('kanban_tasks')
-    .select('status, responsavel_id, tipo, origem, data, prioridade, sla_due_at, created_at, arquivado, trello_list_id, trello_lista_vista')
+    .select('status, responsavel_id, tipo, origem, data, prioridade, sla_due_at, created_at, arquivado, trello_list_id, trello_lista_vista, agenda_item_id')
     .eq('id', id)
     .single()
 
@@ -100,6 +101,11 @@ export async function PATCH(
     .single()
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+
+  // Cartão ligado a um compromisso da Agenda: ao concluir o cartão, o compromisso também é concluído.
+  if (body.status === 'concluido' && current?.status !== 'concluido') {
+    await concluirItemDaAgenda(supabase, current?.agenda_item_id as string | null | undefined)
+  }
 
   // Registrar histórico de movimentação
   const statusMudou      = body.status && current?.status !== body.status
