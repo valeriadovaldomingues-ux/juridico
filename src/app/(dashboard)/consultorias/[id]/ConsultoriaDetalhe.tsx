@@ -3,15 +3,15 @@
 import { useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, Check, ChevronDown, Copy, Download, Loader2, Mail, Paperclip, Pencil, Reply, StickyNote, Trash2 } from 'lucide-react'
+import { ArrowLeft, Check, ChevronDown, Clock, Copy, Download, Loader2, Mail, Paperclip, Pencil, Reply, StickyNote, Trash2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { createClient } from '@/lib/supabase/client'
 import SearchableCombobox from '@/components/ui/SearchableCombobox'
 import { fetchClienteOptions } from '@/lib/search/remote'
 import {
   CATEGORIAS_ANEXO, MAX_ASSUNTO, MAX_BYTES, MAX_DESCRICAO, MAX_TEXTO, MAX_TITULO, ROTULO_ANEXO, ROTULO_REGISTRO, ROTULO_STATUS,
-  STATUS_CONSULTORIA, TIPOS_REGISTRO, podeApagarConsultoria, podeApagarItem,
-  type AnexoConsultoria, type CategoriaAnexo, type ConsultoriaCompleta, type RegistroConsultoria, type StatusConsultoria, type TipoRegistro,
+  STATUS_CONSULTORIA, TIPOS_REGISTRO, formatarTempo, podeApagarConsultoria, podeApagarItem, podeLancarHoras, podeMexerNaHora,
+  type AnexoConsultoria, type CategoriaAnexo, type ConsultoriaCompleta, type HoraConsultoria, type RegistroConsultoria, type StatusConsultoria, type TipoRegistro,
 } from '@/lib/consultorias/tipos'
 import { COR_STATUS } from '../ConsultoriasPage'
 
@@ -118,10 +118,12 @@ export default function ConsultoriaDetalhe({ consultoria: c, equipe, eu }: { con
         </dl>
         <p className="mt-3 text-[12px] text-[var(--color-ink-3)]">
           {[c.area, `pedido em ${dataBR(c.data_pedido)}`, c.concluida_em ? `concluída em ${dataBR(c.concluida_em)}` : null].filter(Boolean).join(' · ')}
-          {' · '}O tempo gasto continua sendo lançado em <Link href="/horas" className="underline">Horas</Link>.
+          {' · '}As horas lançadas aqui entram no relatório de horas do cliente (aba <Link href="/horas" className="underline">Horas</Link>).
         </p>
         {aviso && <p role="alert" className="mt-2 text-[12px] text-red-600">{aviso}</p>}
       </div>
+
+      <Horas consultoriaId={c.id} horas={c.horas} total={c.total_minutos} eu={eu} semCliente={!c.cliente_id} />
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] items-start">
         <Registros consultoriaId={c.id} registros={c.registros} eu={eu} />
@@ -153,6 +155,139 @@ function EditarTextos({ c, onSalvar, onCancelar }: { c: ConsultoriaCompleta; onS
         <button onClick={onCancelar} className="text-[12px] font-semibold text-[var(--color-ink-3)] hover:underline">Cancelar</button>
       </div>
     </div>
+  )
+}
+
+const numeroOuVazio = (v: string) => (v === '' ? 0 : Number(v))
+
+function Horas({ consultoriaId, horas, total, eu, semCliente }: { consultoriaId: string; horas: HoraConsultoria[]; total: number; eu: Eu; semCliente: boolean }) {
+  const router = useRouter()
+  const [editando, setEditando] = useState<string | null>(null)
+  const [data, setData] = useState(hojeISO())
+  const [modo, setModo] = useState<'duracao' | 'periodo'>('duracao')
+  const [h, setH] = useState('')
+  const [m, setM] = useState('')
+  const [inicio, setInicio] = useState('')
+  const [fim, setFim] = useState('')
+  const [descricao, setDescricao] = useState('')
+  const [observacoes, setObservacoes] = useState('')
+  const [cobravel, setCobravel] = useState(true)
+  const [salvando, setSalvando] = useState(false)
+  const [aviso, setAviso] = useState('')
+
+  function limpar() {
+    setEditando(null); setData(hojeISO()); setModo('duracao'); setH(''); setM(''); setInicio(''); setFim('')
+    setDescricao(''); setObservacoes(''); setCobravel(true)
+  }
+
+  function editar(x: HoraConsultoria) {
+    setAviso(''); setEditando(x.id); setData(x.data); setDescricao(x.descricao); setObservacoes(x.observacoes ?? ''); setCobravel(x.cobravel)
+    if (x.hora_inicio && x.hora_fim) { setModo('periodo'); setInicio(x.hora_inicio); setFim(x.hora_fim); setH(''); setM('') }
+    else { setModo('duracao'); setH(String(Math.floor(x.minutos / 60))); setM(String(x.minutos % 60)); setInicio(''); setFim('') }
+  }
+
+  async function salvar() {
+    if (salvando) return
+    setAviso('')
+    setSalvando(true)
+    const corpo = { data, modo, horas: numeroOuVazio(h), minutos: numeroOuVazio(m), inicio, fim, descricao, observacoes, cobravel }
+    const url = `/api/consultorias/${consultoriaId}/horas${editando ? `?horaId=${editando}` : ''}`
+    const r = await fetch(url, { method: editando ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) }).catch(() => null)
+    setSalvando(false)
+    if (!r?.ok) { setAviso(r ? await mensagem(r) : 'Sem conexão. Os dados continuam na tela.'); return }
+    limpar()
+    router.refresh()
+  }
+
+  async function apagar(x: HoraConsultoria) {
+    if (!window.confirm(`Apagar as ${formatarTempo(x.minutos)} lançadas em ${dataBR(x.data)} por ${x.autor_nome}? Elas saem do relatório de horas do cliente.`)) return
+    const r = await fetch(`/api/consultorias/${consultoriaId}/horas?horaId=${x.id}`, { method: 'DELETE' })
+    if (!r.ok) { setAviso(await mensagem(r)); return }
+    if (editando === x.id) limpar()
+    router.refresh()
+  }
+
+  const pequeno = 'w-20 px-3 py-2.5 text-[13px] bg-white border border-[var(--color-border)] rounded-xl outline-none focus:border-[var(--color-petrol)]'
+  return (
+    <section aria-label="Horas" className={cn(cartao, 'space-y-4')}>
+      <div className="flex items-baseline justify-between gap-3 flex-wrap">
+        <h2 className="text-[15px] font-semibold text-[var(--color-ink)] flex items-center gap-2"><Clock size={15} /> Horas</h2>
+        <p className="text-[13px] text-[var(--color-ink-3)]">Total: <strong className="text-[var(--color-ink)]">{formatarTempo(total)}</strong> · entram no relatório de horas do cliente</p>
+      </div>
+
+      {!podeLancarHoras(eu.role)
+        ? <p className="text-[13px] text-[var(--color-ink-3)]">Seu perfil não lança horas. Elas aparecem aqui quando a equipe jurídica lança.</p>
+        : semCliente
+        ? <p className="text-[13px] text-amber-700">Esta consultoria está sem cliente. Escolha o cliente (campo acima) para poder lançar horas.</p>
+        : (
+          <div className="rounded-xl border border-[var(--color-border)] bg-white p-3.5 space-y-2.5">
+            {editando && <p className="text-[12px] font-semibold text-[var(--color-copper)]">Corrigindo uma hora já lançada</p>}
+            <div className="flex flex-wrap items-end gap-2.5">
+              <label className="text-[11px] font-semibold uppercase tracking-wider text-[var(--color-ink-3)]">Dia
+                <input aria-label="Dia das horas" type="date" value={data} onChange={e => setData(e.target.value)} className={cn(campo, 'mt-1 w-40')} />
+              </label>
+              <div role="radiogroup" aria-label="Como informar o tempo" className="flex gap-1.5">
+                {([['duracao', 'Quanto tempo'], ['periodo', 'Início e fim']] as const).map(([v, rotulo]) => (
+                  <button key={v} type="button" role="radio" aria-checked={modo === v} onClick={() => setModo(v)}
+                    className={cn('px-3 py-2 rounded-lg border text-[12px] font-semibold', modo === v ? 'bg-[var(--color-sidebar)] border-[var(--color-sidebar)] text-white' : 'border-[var(--color-border)] text-[var(--color-ink-3)] hover:bg-[var(--color-surface-warm)]')}>{rotulo}</button>
+                ))}
+              </div>
+              {modo === 'duracao' ? (
+                <div className="flex items-center gap-1.5">
+                  <input aria-label="Horas" type="number" min={0} max={24} inputMode="numeric" value={h} onChange={e => setH(e.target.value)} placeholder="0" className={pequeno} /> <span className="text-[12px] text-[var(--color-ink-3)]">h</span>
+                  <input aria-label="Minutos" type="number" min={0} max={59} inputMode="numeric" value={m} onChange={e => setM(e.target.value)} placeholder="0" className={pequeno} /> <span className="text-[12px] text-[var(--color-ink-3)]">min</span>
+                </div>
+              ) : (
+                <div className="flex items-center gap-1.5">
+                  <input aria-label="Hora de início" type="time" value={inicio} onChange={e => setInicio(e.target.value)} className={cn(campo, 'w-32')} /> <span className="text-[12px] text-[var(--color-ink-3)]">até</span>
+                  <input aria-label="Hora de fim" type="time" value={fim} onChange={e => setFim(e.target.value)} className={cn(campo, 'w-32')} />
+                </div>
+              )}
+            </div>
+            <input aria-label="O que foi feito" value={descricao} onChange={e => setDescricao(e.target.value)} maxLength={300} placeholder="O que foi feito (opcional; se vazio, vale o assunto da consultoria)" className={campo} />
+            <input aria-label="Observações internas" value={observacoes} onChange={e => setObservacoes(e.target.value)} maxLength={2000} placeholder="Observação interna (opcional; não sai no relatório do cliente)" className={campo} />
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <label className="inline-flex items-center gap-2 text-[13px] text-[var(--color-ink)]">
+                <input type="checkbox" checked={cobravel} onChange={e => setCobravel(e.target.checked)} /> Cobrável
+              </label>
+              <div className="flex items-center gap-3">
+                {editando && <button onClick={limpar} className="text-[12px] font-semibold text-[var(--color-ink-3)] hover:underline">Cancelar</button>}
+                <button onClick={() => void salvar()} disabled={salvando} className="inline-flex items-center gap-2 px-4 py-2.5 bg-[var(--color-sidebar)] hover:bg-[var(--color-petrol)] text-white text-[13px] font-semibold rounded-xl disabled:opacity-50">
+                  {salvando && <Loader2 size={14} className="animate-spin" />} {editando ? 'Salvar correção' : 'Lançar horas'}
+                </button>
+              </div>
+            </div>
+            {aviso && <p role="alert" className="text-[12px] text-red-600">{aviso}</p>}
+          </div>
+        )}
+
+      {horas.length === 0
+        ? <p className="text-[13px] text-[var(--color-ink-3)]">Nenhuma hora lançada ainda. Lance aqui o tempo gasto: ele já entra na conta do cliente, sem precisar criar item na Agenda.</p>
+        : (
+          <ul className="divide-y divide-[var(--color-border)] rounded-xl border border-[var(--color-border)] bg-white">
+            {horas.map(x => {
+              const pode = podeMexerNaHora(x, eu) && !x.faturado
+              return (
+                <li key={x.id} className="flex items-center gap-3 px-3.5 py-2.5">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[13px] text-[var(--color-ink)] truncate">{x.descricao}</p>
+                    <p className="text-[11px] text-[var(--color-ink-3)] mt-0.5">
+                      {dataBR(x.data)} · {x.autor_nome}{x.hora_inicio && x.hora_fim ? ` · ${x.hora_inicio} às ${x.hora_fim}` : ''}{x.cobravel ? '' : ' · não cobrável'}{x.faturado ? ' · já faturada' : ''}
+                    </p>
+                  </div>
+                  <span className="shrink-0 text-[12px] font-semibold px-2.5 py-1 rounded-lg bg-[var(--color-surface-warm)] text-[var(--color-ink)] tabular-nums">{formatarTempo(x.minutos)}</span>
+                  {pode && (
+                    <span className="shrink-0 flex items-center gap-2">
+                      <button aria-label={`Corrigir as horas de ${dataBR(x.data)}`} onClick={() => editar(x)} className="text-[var(--color-ink-3)] hover:text-[var(--color-ink)]"><Pencil size={14} /></button>
+                      <button aria-label={`Apagar as horas de ${dataBR(x.data)}`} onClick={() => void apagar(x)} className="text-[var(--color-ink-3)] hover:text-red-600"><Trash2 size={14} /></button>
+                    </span>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        )}
+    </section>
   )
 }
 

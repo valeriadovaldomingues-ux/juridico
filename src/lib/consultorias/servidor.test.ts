@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { bancoFalso } from '@/lib/kanban/testing/banco'
 import {
-  adicionarRegistro, apagarAnexo, apagarConsultoria, apagarRegistro, confirmarAnexo, criarConsultoria, editarConsultoria,
-  linkDoAnexo, listarConsultorias, obterConsultoria, solicitarAnexo,
+  adicionarRegistro, apagarAnexo, apagarConsultoria, apagarHoras, apagarRegistro, confirmarAnexo, criarConsultoria, editarConsultoria,
+  editarHoras, lancarHoras, linkDoAnexo, listarConsultorias, obterConsultoria, solicitarAnexo,
 } from './servidor'
 import { MAX_BYTES } from './tipos'
 
@@ -14,7 +14,7 @@ const socia = { id: 'u-socia', nome: 'Sócia', role: 'socio' }
 const novo = () => bancoFalso({
   clientes: [{ id: 'c1', nome: 'Alfa Ltda' }, { id: 'c2', nome: 'Beta SA' }],
   profiles: [{ id: 'u-debora', nome: 'Débora' }, { id: 'u-bia', nome: 'Bia' }],
-  consultorias: [], consultoria_registros: [], consultoria_anexos: [],
+  consultorias: [], consultoria_registros: [], consultoria_anexos: [], agenda_time_entries: [], agenda_items: [],
 })
 
 async function criada(f: ReturnType<typeof novo>, extra: Record<string, unknown> = {}) {
@@ -252,5 +252,133 @@ describe('apagar consultoria', () => {
     expect(f.tabelas.consultoria_anexos).toHaveLength(0)
     expect(f.arquivos.size).toBe(0)
     expect(await apagarConsultoria(f.db, f.storage, socia, a)).toMatchObject({ ok: false, status: 404 })
+  })
+})
+
+
+describe('horas dentro da consultoria', () => {
+  const duracao = (extra: Record<string, unknown> = {}) => ({ data: '2026-12-08', modo: 'duracao', horas: 1, minutos: 30, descricao: 'Análise do acordo coletivo', ...extra })
+
+  it('grava a hora ligada à consultoria e ao cliente dela, sem criar item na Agenda', async () => {
+    const f = novo()
+    const a = await criada(f)
+    const r = await lancarHoras(f.db, debora, a, duracao())
+    expect(r.ok).toBe(true)
+    expect(f.tabelas.agenda_items).toHaveLength(0)
+    expect(f.tabelas.agenda_time_entries).toHaveLength(1)
+    expect(f.tabelas.agenda_time_entries[0]).toMatchObject({
+      consultoria_id: a, cliente_id: 'c1', agenda_item_id: null, processo_id: null, criado_por: 'u-debora',
+      descricao_atividade: 'Análise do acordo coletivo', usa_duracao_manual: true, duracao_manual_minutos: 90,
+      cobravel: true, status_cobranca: 'pendente', valor_hora: null, valor_total: null,
+    })
+  })
+
+  it('aceita início e fim em vez de duração, e sem descrição usa o assunto da consultoria', async () => {
+    const f = novo()
+    const a = await criada(f)
+    const r = await lancarHoras(f.db, debora, a, { data: '2026-12-08', modo: 'periodo', inicio: '09:00', fim: '10:15', descricao: '' })
+    expect(r.ok).toBe(true)
+    expect(f.tabelas.agenda_time_entries[0]).toMatchObject({
+      usa_duracao_manual: false, duracao_calculada_minutos: 75, descricao_atividade: 'Rescisão de contrato',
+    })
+  })
+
+  it('hora não cobrável fica fora da cobrança', async () => {
+    const f = novo()
+    const a = await criada(f)
+    await lancarHoras(f.db, debora, a, duracao({ cobravel: false }))
+    expect(f.tabelas.agenda_time_entries[0]).toMatchObject({ cobravel: false, status_cobranca: 'nao_faturavel' })
+  })
+
+  it('recusa tempo inválido, consultoria que não existe e consultoria sem cliente', async () => {
+    const f = novo()
+    const a = await criada(f)
+    expect(await lancarHoras(f.db, debora, a, duracao({ horas: 0, minutos: 0 }))).toMatchObject({ ok: false, status: 400 })
+    expect(await lancarHoras(f.db, debora, a, duracao({ data: '08/12/2026' }))).toMatchObject({ ok: false, status: 400 })
+    expect(await lancarHoras(f.db, debora, 'nao-existe', duracao())).toMatchObject({ ok: false, status: 404 })
+    f.tabelas.consultorias[0].cliente_id = null
+    expect(await lancarHoras(f.db, debora, a, duracao())).toMatchObject({ ok: false, status: 400 })
+    expect(f.tabelas.agenda_time_entries).toHaveLength(0)
+  })
+
+  it('aparece na consultoria com o total, sem valores em dinheiro nem o caminho de nada', async () => {
+    const f = novo()
+    const a = await criada(f)
+    await lancarHoras(f.db, debora, a, duracao())
+    await lancarHoras(f.db, bia, a, duracao({ data: '2026-12-09', horas: 0, minutos: 45, descricao: 'Reunião' }))
+    f.tabelas.agenda_time_entries[0].valor_hora = 500
+    f.tabelas.agenda_time_entries[0].valor_total = 750
+    const c = await obterConsultoria(f.db, a)
+    expect(c?.total_minutos).toBe(135)
+    expect(c?.horas.map(h => [h.data, h.minutos, h.autor_nome])).toEqual([['2026-12-09', 45, 'Bia'], ['2026-12-08', 90, 'Débora']])
+    expect(JSON.stringify(c?.horas)).not.toMatch(/valor|750|500/)
+    expect((await listarConsultorias(f.db))[0].minutos).toBe(135)
+  })
+
+  it('só soma as horas da própria consultoria', async () => {
+    const f = novo()
+    const a = await criada(f)
+    const b = await criada(f, { titulo: 'Outra' })
+    await lancarHoras(f.db, debora, a, duracao())
+    expect((await obterConsultoria(f.db, b))?.total_minutos).toBe(0)
+  })
+
+  it('editar: quem lançou, gerente e sócio; os demais não', async () => {
+    const f = novo()
+    const a = await criada(f)
+    await lancarHoras(f.db, debora, a, duracao())
+    const id = f.tabelas.agenda_time_entries[0].id as string
+    expect(await editarHoras(f.db, bia, a, id, duracao({ minutos: 0, horas: 2 }))).toMatchObject({ ok: false, status: 403 })
+    expect(await editarHoras(f.db, debora, a, id, duracao({ horas: 2, minutos: 0, descricao: 'Revisão' }))).toEqual({ ok: true })
+    expect(f.tabelas.agenda_time_entries[0]).toMatchObject({ duracao_manual_minutos: 120, descricao_atividade: 'Revisão', criado_por: 'u-debora' })
+    expect(await editarHoras(f.db, gerente, a, id, duracao({ horas: 3, minutos: 0 }))).toEqual({ ok: true })
+    expect(await editarHoras(f.db, debora, 'outra', id, duracao())).toMatchObject({ ok: false, status: 404 })
+  })
+
+  it('apagar: quem lançou, gerente e sócio; hora já faturada não se apaga', async () => {
+    const f = novo()
+    const a = await criada(f)
+    await lancarHoras(f.db, debora, a, duracao())
+    await lancarHoras(f.db, debora, a, duracao({ descricao: 'Segunda' }))
+    const [um, dois] = f.tabelas.agenda_time_entries.map(h => h.id as string)
+    expect(await apagarHoras(f.db, bia, a, um)).toMatchObject({ ok: false, status: 403 })
+    expect(await apagarHoras(f.db, debora, a, um)).toEqual({ ok: true })
+    f.tabelas.agenda_time_entries[0].status_cobranca = 'faturado'
+    expect(await apagarHoras(f.db, socia, a, dois)).toMatchObject({ ok: false, status: 409 })
+    expect(f.tabelas.agenda_time_entries).toHaveLength(1)
+  })
+
+  it('trocar o cliente da consultoria leva as horas junto; com hora faturada não deixa', async () => {
+    const f = novo()
+    const a = await criada(f)
+    await lancarHoras(f.db, debora, a, duracao())
+    expect(await editarConsultoria(f.db, debora, a, { cliente_id: 'c2' })).toEqual({ ok: true })
+    expect(f.tabelas.agenda_time_entries[0].cliente_id).toBe('c2')
+    f.tabelas.agenda_time_entries[0].status_cobranca = 'faturado'
+    expect(await editarConsultoria(f.db, debora, a, { cliente_id: 'c1' })).toMatchObject({ ok: false, status: 409 })
+    expect(f.tabelas.agenda_time_entries[0].cliente_id).toBe('c2')
+    expect(f.tabelas.consultorias[0].cliente_id).toBe('c2')
+  })
+
+  it('a consultoria com horas lançadas não é apagada: use Arquivar', async () => {
+    const f = novo()
+    const a = await criada(f)
+    await lancarHoras(f.db, debora, a, duracao())
+    expect(await apagarConsultoria(f.db, f.storage, socia, a)).toMatchObject({ ok: false, status: 409 })
+    expect(f.tabelas.consultorias).toHaveLength(1)
+    expect(f.tabelas.agenda_time_entries).toHaveLength(1)
+  })
+
+  it('papel que não lança horas no escritório (comercial) não lança, corrige nem apaga', async () => {
+    const f = novo()
+    const a = await criada(f)
+    const comercial = { id: 'u-com', nome: 'Comercial', role: 'comercial' }
+    expect(await lancarHoras(f.db, comercial, a, duracao())).toMatchObject({ ok: false, status: 403 })
+    expect(f.tabelas.agenda_time_entries).toHaveLength(0)
+    await lancarHoras(f.db, debora, a, duracao())
+    const id = f.tabelas.agenda_time_entries[0].id as string
+    expect(await editarHoras(f.db, { ...comercial, id: 'u-debora' }, a, id, duracao())).toMatchObject({ ok: false, status: 403 })
+    expect(await apagarHoras(f.db, { ...comercial, id: 'u-debora' }, a, id)).toMatchObject({ ok: false, status: 403 })
+    expect(f.tabelas.agenda_time_entries).toHaveLength(1)
   })
 })

@@ -118,7 +118,9 @@ export type AgendaTimeEntryBillingStatus = 'pendente' | 'faturado' | 'nao_fatura
 
 export interface AgendaTimeEntry {
   id: string
-  agenda_item_id: string
+  /** Vazio quando a hora foi lançada direto numa consultoria (área Consultorias). */
+  agenda_item_id: string | null
+  consultoria_id?: string | null
   cliente_id: string | null
   processo_id: string | null
   inicio_em: string

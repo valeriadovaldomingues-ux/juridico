@@ -5,11 +5,13 @@
 
 import { randomUUID } from 'node:crypto'
 import { nomeSeguro } from '@/lib/portal-cliente/envios'
+import { calculateEffectiveMinutes, createAgendaTimeEntryPayload } from '@/lib/agenda-time-entries'
+import { lerTempo, type EntradaHoras } from '@/lib/horas/lancar'
 import type { Db, Falha, Quem, Storage } from '@/lib/kanban/conversa'
 import {
   MAX_AREA, MAX_ASSUNTO, MAX_BYTES, MAX_DESCRICAO, MAX_TEXTO, MAX_TITULO,
-  ehCategoriaAnexo, ehStatus, ehTipoRegistro, podeApagarConsultoria, podeApagarItem,
-  type AnexoConsultoria, type ConsultoriaCompleta, type ConsultoriaResumo, type RegistroConsultoria,
+  ehCategoriaAnexo, ehStatus, ehTipoRegistro, podeApagarConsultoria, podeApagarItem, podeLancarHoras, podeMexerNaHora,
+  type AnexoConsultoria, type ConsultoriaCompleta, type ConsultoriaResumo, type HoraConsultoria, type RegistroConsultoria,
 } from './tipos'
 
 export const BUCKET_CONSULTORIAS = 'consultorias-anexos'
@@ -43,6 +45,34 @@ async function nomesPor(db: Db, tabela: 'clientes' | 'profiles', ids: Array<stri
   const { data, error } = await db.from(tabela).select('id, nome').in('id', unicos)
   checar(error)
   return new Map((data ?? []).map((r: { id: string; nome: string }) => [r.id, r.nome]))
+}
+
+const FUSO = 'America/Sao_Paulo'
+const dataIsoBR = (iso: string) => new Intl.DateTimeFormat('en-CA', { timeZone: FUSO, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso))
+const horaBR = (iso: string) => new Intl.DateTimeFormat('en-GB', { timeZone: FUSO, hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso))
+
+type LinhaHora = {
+  id: string; consultoria_id: string; inicio_em: string; fim_em: string | null
+  duracao_calculada_minutos: number | null; duracao_manual_minutos: number | null; usa_duracao_manual: boolean
+  descricao_atividade: string | null; observacoes: string | null; cobravel: boolean; status_cobranca: string
+  criado_por: string | null; created_at?: string
+}
+const minutosDa = (h: LinhaHora) => calculateEffectiveMinutes(h) ?? 0
+const faturada = (h: { status_cobranca: string }) => h.status_cobranca === 'faturado'
+
+/** Horas lançadas nas consultorias dadas (de 1.000 em 1.000, para nunca cortar). */
+async function horasDe(db: Db, ids: string[]): Promise<LinhaHora[]> {
+  const todas: LinhaHora[] = []
+  for (let de = 0; ; de += 1000) {
+    const { data, error } = await db.from('agenda_time_entries')
+      .select('id, consultoria_id, inicio_em, fim_em, duracao_calculada_minutos, duracao_manual_minutos, usa_duracao_manual, descricao_atividade, observacoes, cobravel, status_cobranca, criado_por')
+      .in('consultoria_id', ids).order('id', { ascending: true }).range(de, de + 999)
+    checar(error)
+    const lote = (data ?? []) as LinhaHora[]
+    todas.push(...lote)
+    if (lote.length < 1000) break
+  }
+  return todas
 }
 
 type EntradaConsultoria = {
@@ -84,13 +114,16 @@ export async function listarConsultorias(db: Db, opcoes: { incluirArquivadas?: b
   if (linhas.length === 0) return []
 
   const ids = linhas.map(c => c.id as string)
-  const [clientes, pessoas, regs, anexos] = await Promise.all([
+  const [clientes, pessoas, regs, anexos, horas] = await Promise.all([
     nomesPor(db, 'clientes', linhas.map(c => c.cliente_id as string | null)),
     nomesPor(db, 'profiles', linhas.map(c => c.responsavel_id as string | null)),
     db.from('consultoria_registros').select('consultoria_id').in('consultoria_id', ids),
     db.from('consultoria_anexos').select('consultoria_id').in('consultoria_id', ids).eq('pronto', true),
+    horasDe(db, ids),
   ])
   checar(regs.error); checar(anexos.error)
+  const nMin = new Map<string, number>()
+  for (const h of horas) nMin.set(h.consultoria_id, (nMin.get(h.consultoria_id) ?? 0) + minutosDa(h))
   const contar = (rows: Array<{ consultoria_id: string }> | null) => {
     const m = new Map<string, number>()
     for (const r of rows ?? []) m.set(r.consultoria_id, (m.get(r.consultoria_id) ?? 0) + 1)
@@ -104,7 +137,7 @@ export async function listarConsultorias(db: Db, opcoes: { incluirArquivadas?: b
     cliente_id: (c.cliente_id as string | null) ?? null, cliente_nome: clientes.get(c.cliente_id as string) ?? null,
     responsavel_id: (c.responsavel_id as string | null) ?? null, responsavel_nome: pessoas.get(c.responsavel_id as string) ?? null,
     data_pedido: c.data_pedido as string, atualizado_em: c.atualizado_em as string, criado_em: c.criado_em as string,
-    registros: nRegs.get(c.id as string) ?? 0, anexos: nAnexos.get(c.id as string) ?? 0,
+    registros: nRegs.get(c.id as string) ?? 0, anexos: nAnexos.get(c.id as string) ?? 0, minutos: nMin.get(c.id as string) ?? 0,
   }))
 }
 
@@ -115,13 +148,28 @@ export async function obterConsultoria(db: Db, id: string): Promise<ConsultoriaC
   checar(error)
   if (!c) return null
 
-  const [clientes, pessoas, regs, anexos] = await Promise.all([
+  const linhasHoras = await horasDe(db, [id])
+  const [clientes, pessoas, regs, anexos, autores] = await Promise.all([
     nomesPor(db, 'clientes', [c.cliente_id]),
     nomesPor(db, 'profiles', [c.responsavel_id]),
     db.from('consultoria_registros').select('id, tipo, assunto, texto, data_ref, autor_id, autor_nome, criado_em').eq('consultoria_id', id),
     db.from('consultoria_anexos').select('id, categoria, nome, tamanho, autor_id, autor_nome, criado_em').eq('consultoria_id', id).eq('pronto', true).order('criado_em', { ascending: false }),
+    nomesPor(db, 'profiles', linhasHoras.map(h => h.criado_por)),
   ])
   checar(regs.error); checar(anexos.error)
+
+  // Campos escolhidos um a um: valor/hora e total (dinheiro) nunca vão para esta tela.
+  const horas: HoraConsultoria[] = linhasHoras
+    .map(h => ({
+      id: h.id, data: dataIsoBR(h.inicio_em), minutos: minutosDa(h), descricao: h.descricao_atividade ?? '', observacoes: h.observacoes ?? null,
+      cobravel: h.cobravel, faturado: faturada(h),
+      hora_inicio: !h.usa_duracao_manual && h.fim_em ? horaBR(h.inicio_em) : null,
+      hora_fim: !h.usa_duracao_manual && h.fim_em ? horaBR(h.fim_em) : null,
+      autor_id: h.criado_por ?? null, autor_nome: (h.criado_por && autores.get(h.criado_por)) || '—',
+      _quando: new Date(h.inicio_em).getTime(),
+    }))
+    .sort((a, b) => b._quando - a._quando)
+    .map(({ _quando, ...h }) => { void _quando; return h })
 
   const registros: RegistroConsultoria[] = ((regs.data ?? []) as RegistroConsultoria[])
     .map(r => ({ id: r.id, tipo: r.tipo, assunto: r.assunto ?? null, texto: r.texto, data_ref: r.data_ref, autor_id: r.autor_id ?? null, autor_nome: r.autor_nome, criado_em: r.criado_em }))
@@ -132,7 +180,7 @@ export async function obterConsultoria(db: Db, id: string): Promise<ConsultoriaC
     responsavel_id: c.responsavel_id ?? null, responsavel_nome: pessoas.get(c.responsavel_id) ?? null,
     data_pedido: c.data_pedido, concluida_em: c.concluida_em ?? null, criado_por: c.criado_por ?? null,
     atualizado_em: c.atualizado_em, criado_em: c.criado_em,
-    registros,
+    registros, horas, total_minutos: horas.reduce((t, h) => t + h.minutos, 0),
     // Campos escolhidos um a um: o caminho do arquivo no Storage nunca vai para a tela.
     anexos: ((anexos.data ?? []) as AnexoConsultoria[]).map(a => ({
       id: a.id, categoria: a.categoria, nome: a.nome, tamanho: a.tamanho ?? null, autor_id: a.autor_id ?? null, autor_nome: a.autor_nome, criado_em: a.criado_em,
@@ -141,8 +189,11 @@ export async function obterConsultoria(db: Db, id: string): Promise<ConsultoriaC
 }
 
 export async function editarConsultoria(db: Db, _quem: Quem, id: string, e: EntradaConsultoria): Promise<{ ok: true } | Falha> {
-  if (!(await existe(db, 'consultorias', id))) return falha('Consultoria não encontrada.', 404)
+  const { data: atual, error: erroAtual } = await db.from('consultorias').select('id, cliente_id').eq('id', id).maybeSingle()
+  checar(erroAtual)
+  if (!atual) return falha('Consultoria não encontrada.', 404)
   const m: Record<string, unknown> = {}
+  let moverHorasPara: string | null = null
 
   if (e.titulo !== undefined) {
     const titulo = linha(e.titulo, MAX_TITULO)
@@ -158,6 +209,7 @@ export async function editarConsultoria(db: Db, _quem: Quem, id: string, e: Entr
     if (!ehUuidOuId(e.cliente_id)) return falha('Escolha o cliente.', 400)
     if (!(await existe(db, 'clientes', e.cliente_id))) return falha('Cliente não encontrado.', 404)
     m.cliente_id = e.cliente_id
+    if (e.cliente_id !== atual.cliente_id) moverHorasPara = e.cliente_id
   }
   if (e.responsavel_id !== undefined) {
     if (ehUuidOuId(e.responsavel_id)) {
@@ -177,6 +229,14 @@ export async function editarConsultoria(db: Db, _quem: Quem, id: string, e: Entr
     m.data_pedido = d
   }
   if (Object.keys(m).length === 0) return { ok: true }
+
+  // As horas acompanham o cliente da consultoria (é por cliente que elas entram no relatório). Hora já faturada
+  // pertence a uma cobrança desse cliente: nesse caso a troca não é feita.
+  if (moverHorasPara) {
+    const horas = await horasDe(db, [id])
+    if (horas.some(faturada)) return falha('Há horas já faturadas nesta consultoria: não dá para trocar o cliente.', 409)
+    if (horas.length > 0) checar((await db.from('agenda_time_entries').update({ cliente_id: moverHorasPara }).eq('consultoria_id', id)).error)
+  }
 
   const { error } = await db.from('consultorias').update({ ...m, atualizado_em: agora() }).eq('id', id)
   checar(error)
@@ -283,10 +343,94 @@ export async function apagarAnexo(db: Db, storage: Storage, quem: Quem, consulto
   return { ok: true }
 }
 
-/** Apaga a consultoria inteira, com registros, anexos e arquivos. Definitivo; só sócio. */
+
+type EntradaHora = EntradaHoras & { cobravel?: unknown; observacoes?: unknown }
+
+const MAX_DESC_HORA = 300
+const MAX_OBS_HORA = 2000
+
+function lerHora(e: EntradaHora) {
+  const tempo = lerTempo(e)
+  if (!tempo.ok) return tempo
+  const observacoes = typeof e.observacoes === 'string' && e.observacoes.trim() ? e.observacoes.trim().slice(0, MAX_OBS_HORA) : null
+  return { ok: true as const, tempo: tempo.tempo, descricao: linha(e.descricao, MAX_DESC_HORA), observacoes, cobravel: e.cobravel === undefined ? true : Boolean(e.cobravel) }
+}
+
+/**
+ * Lança tempo gasto NA consultoria. Vai para a mesma tabela das Horas (por isso entra no relatório e no portal do
+ * cliente), mas sem item na Agenda: a consultoria é a "tarefa". Valor por hora não é tratado aqui (é dos sócios, na aba Horas).
+ */
+export async function lancarHoras(db: Db, quem: Quem, consultoriaId: string, e: EntradaHora): Promise<{ ok: true; id: string } | Falha> {
+  if (!podeLancarHoras(quem.role)) return falha('Seu papel não lança horas no escritório.', 403)
+  const lida = lerHora(e)
+  if (!lida.ok) return falha(lida.erro, 400)
+  const { data: c, error } = await db.from('consultorias').select('id, titulo, cliente_id').eq('id', consultoriaId).maybeSingle()
+  checar(error)
+  if (!c) return falha('Consultoria não encontrada.', 404)
+  if (!c.cliente_id) return falha('Esta consultoria está sem cliente. Escolha o cliente antes de lançar horas.', 400)
+
+  const payload = createAgendaTimeEntryPayload({
+    cliente_id: c.cliente_id as string, descricao_atividade: lida.descricao || String(c.titulo).slice(0, MAX_DESC_HORA), observacoes: lida.observacoes,
+    inicio_em: lida.tempo.inicio_em, fim_em: lida.tempo.fim_em, duracao_manual_minutos: lida.tempo.duracao_manual_minutos,
+    usa_duracao_manual: lida.tempo.usa_duracao_manual, cobravel: lida.cobravel,
+  })
+  const { data, error: e2 } = await db.from('agenda_time_entries')
+    .insert({ ...payload, agenda_item_id: null, consultoria_id: consultoriaId, criado_por: quem.id }).select('id').single()
+  checar(e2)
+  await tocar(db, consultoriaId)
+  return { ok: true, id: data.id as string }
+}
+
+/** Acha uma hora da consultoria e confere se `quem` pode mexer nela. */
+async function horaParaMexer(db: Db, quem: Quem, consultoriaId: string, id: string, verbo: 'alterar' | 'apagar') {
+  if (!podeLancarHoras(quem.role)) return falha('Seu papel não lança horas no escritório.', 403)
+  const { data, error } = await db.from('agenda_time_entries')
+    .select('id, criado_por, valor_hora, status_cobranca').eq('id', id).eq('consultoria_id', consultoriaId).maybeSingle()
+  checar(error)
+  if (!data) return falha('Hora não encontrada.', 404)
+  if (!podeMexerNaHora({ autor_id: data.criado_por ?? null }, quem)) return falha(`Só quem lançou a hora, o gerente ou um sócio pode ${verbo}.`, 403)
+  if (faturada(data as { status_cobranca: string })) return falha(`Esta hora já foi faturada: não dá para ${verbo}.`, 409)
+  return { ok: true as const, linha: data as { id: string; valor_hora: number | null } }
+}
+
+export async function editarHoras(db: Db, quem: Quem, consultoriaId: string, id: string, e: EntradaHora): Promise<{ ok: true } | Falha> {
+  const r = await horaParaMexer(db, quem, consultoriaId, id, 'alterar')
+  if (!r.ok) return r
+  const lida = lerHora(e)
+  if (!lida.ok) return falha(lida.erro, 400)
+  const { data: c, error } = await db.from('consultorias').select('titulo').eq('id', consultoriaId).maybeSingle()
+  checar(error)
+
+  const payload = createAgendaTimeEntryPayload({
+    descricao_atividade: lida.descricao || String(c?.titulo ?? 'Consultoria').slice(0, MAX_DESC_HORA), observacoes: lida.observacoes,
+    inicio_em: lida.tempo.inicio_em, fim_em: lida.tempo.fim_em, duracao_manual_minutos: lida.tempo.duracao_manual_minutos,
+    usa_duracao_manual: lida.tempo.usa_duracao_manual, cobravel: lida.cobravel, valor_hora: r.linha.valor_hora, // o valor/hora já gravado é preservado
+  })
+  const up = await db.from('agenda_time_entries').update({
+    inicio_em: payload.inicio_em, fim_em: payload.fim_em, duracao_calculada_minutos: payload.duracao_calculada_minutos,
+    duracao_manual_minutos: payload.duracao_manual_minutos, usa_duracao_manual: payload.usa_duracao_manual,
+    descricao_atividade: payload.descricao_atividade, observacoes: payload.observacoes, cobravel: payload.cobravel,
+    status_cobranca: payload.status_cobranca, valor_total: payload.valor_total,
+  }).eq('id', id)
+  checar(up.error)
+  await tocar(db, consultoriaId)
+  return { ok: true }
+}
+
+export async function apagarHoras(db: Db, quem: Quem, consultoriaId: string, id: string): Promise<{ ok: true } | Falha> {
+  const r = await horaParaMexer(db, quem, consultoriaId, id, 'apagar')
+  if (!r.ok) return r
+  checar((await db.from('agenda_time_entries').delete().eq('id', id)).error)
+  await tocar(db, consultoriaId)
+  return { ok: true }
+}
+
+/** Apaga a consultoria inteira, com registros, anexos e arquivos. Definitivo; só sócio; não vale se houver horas. */
 export async function apagarConsultoria(db: Db, storage: Storage, quem: Quem, id: string): Promise<{ ok: true } | Falha> {
   if (!podeApagarConsultoria(quem.role)) return falha('Só sócio apaga uma consultoria inteira. Para tirar da lista, use "Arquivar".', 403)
   if (!(await existe(db, 'consultorias', id))) return falha('Consultoria não encontrada.', 404)
+  // As horas já contam no relatório do cliente: apagar a consultoria faria esse tempo sumir da conta.
+  if ((await horasDe(db, [id])).length > 0) return falha('Esta consultoria tem horas lançadas, que já contam no relatório do cliente. Para tirá-la da lista, use "Arquivar".', 409)
 
   const { data, error } = await db.from('consultoria_anexos').select('caminho').eq('consultoria_id', id)
   checar(error)

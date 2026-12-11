@@ -118,3 +118,41 @@ describe('GET /api/relatorios/cliente: horas', () => {
     expect(JSON.stringify(dados.horas)).not.toMatch(/valor_hora|valor_total|750/)
   })
 })
+
+describe('GET /api/relatorios/cliente: consultorias da área Consultorias', () => {
+  const horaDaConsultoria = (extra: Record<string, unknown> = {}) => ({
+    id: 'h9', agenda_item_id: null, consultoria_id: 'k1', processo_id: null, inicio_em: '2026-12-08T15:00:00+00:00',
+    descricao_atividade: 'Análise do acordo coletivo', usa_duracao_manual: true, duracao_manual_minutos: 60, duracao_calculada_minutos: null, cobravel: true, ...extra,
+  })
+
+  it('entram na lista de consultorias do cliente, com quem responde e a situação', async () => {
+    tabelas.agenda_items = []
+    tabelas.consultorias = [
+      { id: 'k1', titulo: 'Acordos coletivos 5x2', status: 'concluida', data_pedido: '2026-12-08', descricao: 'Pedido do cliente', responsavel_id: 'p1' },
+      { id: 'k2', titulo: 'Política de benefícios', status: 'em_andamento', data_pedido: '2026-12-09', descricao: null, responsavel_id: null },
+    ]
+    tabelas.profiles = [{ id: 'p1', nome: 'Débora Brito' }]
+    const dados = await (await GET(pedido())).json()
+    const k1 = dados.atividades.find((a: { id: string }) => a.id === 'k1')
+    const k2 = dados.atividades.find((a: { id: string }) => a.id === 'k2')
+    expect(k1).toMatchObject({ tipo: 'consultoria', titulo: 'Acordos coletivos 5x2', status: 'concluido', data_inicio: '2026-12-08', responsavel: 'Débora Brito', processo_id: null })
+    expect(k2).toMatchObject({ status: 'pendente', responsavel: null })
+    const doCliente = filtros.find(f => f.tabela === 'consultorias' && f.passo === 'eq' && f.args[0] === 'cliente_id')
+    expect(doCliente?.args[1]).toBe('c1')
+    expect(filtros.some(f => f.tabela === 'consultorias' && f.passo === 'neq' && f.args[0] === 'status' && f.args[1] === 'arquivada')).toBe(true)
+  })
+
+  it('a hora lançada na consultoria (sem item da Agenda) entra no total e tira o "sem horas"', async () => {
+    tabelas.agenda_items = []
+    tabelas.consultorias = [
+      { id: 'k1', titulo: 'Com horas', status: 'em_andamento', data_pedido: '2026-12-08', descricao: null, responsavel_id: null },
+      { id: 'k2', titulo: 'Sem horas', status: 'em_andamento', data_pedido: '2026-12-09', descricao: null, responsavel_id: null },
+    ]
+    tabelas.agenda_time_entries = [horaDaConsultoria()]
+    const dados = await (await GET(pedido())).json()
+    expect(dados.horas.total_minutos).toBe(60)
+    expect(dados.horas.itens[0]).toMatchObject({ id: 'h9', agenda_item_id: null, consultoria_id: 'k1', minutos: 60 })
+    const porId = Object.fromEntries(dados.atividades.map((a: { id: string; sem_horas: boolean }) => [a.id, a.sem_horas]))
+    expect(porId).toEqual({ k1: false, k2: true })
+  })
+})

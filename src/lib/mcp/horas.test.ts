@@ -66,6 +66,18 @@ describe('horas_lancadas', () => {
     expect(r.lancamentos).toHaveLength(1)
     expect(r.total_minutos).toBe(60)
   })
+
+  it('hora lançada direto na consultoria (sem item da Agenda) mostra quem lançou e o nome da consultoria', async () => {
+    const linhas = [
+      { id: '3', inicio_em: '2026-12-08T15:00:00Z', descricao_atividade: 'Análise', cobravel: true, usa_duracao_manual: true, duracao_manual_minutos: 90, duracao_calculada_minutos: null, processo: null, cliente: { nome: 'JEPEÇAS' }, agenda_item: null, criado_por_profile: { nome: 'Débora Brito' }, consultoria: { titulo: 'Acordos coletivos 5x2' } },
+      { id: '4', inicio_em: '2026-12-08T15:00:00Z', descricao_atividade: 'Outra', cobravel: true, usa_duracao_manual: true, duracao_manual_minutos: 30, duracao_calculada_minutos: null, processo: null, cliente: { nome: 'C' }, agenda_item: { responsavel: 'Cristiano Pessoa' }, criado_por_profile: { nome: 'Cristiano Pessoa' }, consultoria: null },
+    ]
+    const { db } = dbFalso(linhas)
+    const f = FERRAMENTAS.find(x => x.name === 'horas_lancadas')!
+    const r = await f.executar({ responsavel: 'débora' }, { db, userId: 'u1', nome: 'Débora' }) as { total_minutos: number; lancamentos: Array<{ responsavel: string; consultoria: string | null }> }
+    expect(r.total_minutos).toBe(90)
+    expect(r.lancamentos[0]).toMatchObject({ responsavel: 'Débora Brito', consultoria: 'Acordos coletivos 5x2' })
+  })
 })
 
 describe('lancar_horas: consultoria sem processo (só o cliente)', () => {

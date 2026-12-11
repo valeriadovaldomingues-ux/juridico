@@ -138,7 +138,7 @@ export const FERRAMENTAS: Ferramenta[] = [
       const ate = dataOk(args.ate) ?? hoje()
       const de = dataOk(args.de) ?? soma(ate, -30)
       let q = ctx.db.from('agenda_time_entries')
-        .select('id, inicio_em, descricao_atividade, cobravel, usa_duracao_manual, duracao_manual_minutos, duracao_calculada_minutos, processo:processos(id, numero_processo, titulo), cliente:clientes(nome), agenda_item:agenda_items(responsavel)')
+        .select('id, inicio_em, descricao_atividade, cobravel, usa_duracao_manual, duracao_manual_minutos, duracao_calculada_minutos, processo:processos(id, numero_processo, titulo), cliente:clientes(nome), agenda_item:agenda_items(responsavel), criado_por_profile:profiles!criado_por(nome), consultoria:consultorias(titulo)')
         .gte('inicio_em', `${de}T00:00:00-03:00`).lte('inicio_em', `${ate}T23:59:59-03:00`).order('inicio_em', { ascending: false }).limit(200)
       const processoId = String(args.processo_id ?? '')
       if (processoId) {
@@ -155,10 +155,13 @@ export const FERRAMENTAS: Ferramenta[] = [
       const nome = String(args.responsavel ?? '').trim().toLowerCase()
       const linhas: { responsavel: string | null; minutos: number; [k: string]: unknown }[] = (data ?? []).map((e: Record<string, unknown>) => {
         const item = um(e.agenda_item as never) as { responsavel?: string } | null
+        // Hora lançada direto na consultoria não tem item da Agenda: o responsável é quem lançou.
+        const quemLancou = (um(e.criado_por_profile as never) as { nome?: string } | null)?.nome ?? null
         const proc = um(e.processo as never) as { id?: string; numero_processo?: string; titulo?: string } | null
         const minutos = Number((e.usa_duracao_manual ? e.duracao_manual_minutos : e.duracao_calculada_minutos) ?? 0)
         return {
-          id: e.id, data: String(e.inicio_em ?? '').slice(0, 10), responsavel: item?.responsavel ?? null, descricao: e.descricao_atividade,
+          id: e.id, data: String(e.inicio_em ?? '').slice(0, 10), responsavel: item?.responsavel ?? quemLancou, descricao: e.descricao_atividade,
+          consultoria: (um(e.consultoria as never) as { titulo?: string } | null)?.titulo ?? null,
           minutos, tempo: `${Math.floor(minutos / 60)}h${String(minutos % 60).padStart(2, '0')}`, cobravel: e.cobravel,
           processo_id: proc?.id ?? null, processo: proc ? `${proc.numero_processo ?? ''} ${proc.titulo ?? ''}`.trim() : null,
           cliente: (um(e.cliente as never) as { nome?: string } | null)?.nome ?? null,

@@ -699,13 +699,15 @@ export const FERRAMENTAS_ESCRITA: Ferramenta[] = [
 
       // Duplicidade: mesmo processo (ou, sem processo, mesmo cliente), mesmo dia, mesmo responsável e mesmo tempo (ou mesma descrição)
       let consultaDoDia = ctx.db.from('agenda_time_entries')
-        .select('id, descricao_atividade, usa_duracao_manual, duracao_manual_minutos, duracao_calculada_minutos, agenda_item:agenda_items(responsavel)')
+        .select('id, descricao_atividade, usa_duracao_manual, duracao_manual_minutos, duracao_calculada_minutos, agenda_item:agenda_items(responsavel), criado_por_profile:profiles!criado_por(nome)')
       consultaDoDia = processoId ? consultaDoDia.eq('processo_id', processoId) : consultaDoDia.eq('cliente_id', proc.cliente_id).is('processo_id', null)
       const { data: doDia } = await consultaDoDia.gte('inicio_em', `${data}T00:00:00-03:00`).lte('inicio_em', `${data}T23:59:59-03:00`).limit(50)
       const semelhantes = (doDia ?? []).filter((e: Record<string, unknown>) => {
         const min = e.usa_duracao_manual ? e.duracao_manual_minutos : e.duracao_calculada_minutos
         const item = Array.isArray(e.agenda_item) ? e.agenda_item[0] : e.agenda_item
-        const mesmoResp = ((item as { responsavel?: string } | null)?.responsavel ?? '') === respNome
+        // Hora lançada na área Consultorias não tem item da Agenda: vale quem a lançou.
+        const lancou = Array.isArray(e.criado_por_profile) ? e.criado_por_profile[0] : e.criado_por_profile
+        const mesmoResp = ((item as { responsavel?: string } | null)?.responsavel ?? (lancou as { nome?: string } | null)?.nome ?? '') === respNome
         const mesmaDesc = String(e.descricao_atividade ?? '').trim().toLowerCase() === descricao.toLowerCase()
         return mesmoResp && (mesmaDesc || min === tempo.tempo.minutos)
       }).map((e: Record<string, unknown>) => ({ id: e.id, descricao: e.descricao_atividade, minutos: e.usa_duracao_manual ? e.duracao_manual_minutos : e.duracao_calculada_minutos }))

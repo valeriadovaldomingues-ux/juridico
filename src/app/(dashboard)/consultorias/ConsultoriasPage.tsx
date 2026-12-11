@@ -3,11 +3,11 @@
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Loader2, MessagesSquare, Mail, Paperclip, Plus, Search, X } from 'lucide-react'
+import { Clock, Loader2, MessagesSquare, Mail, Paperclip, Plus, Search, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import SearchableCombobox from '@/components/ui/SearchableCombobox'
 import { fetchClienteOptions } from '@/lib/search/remote'
-import { MAX_AREA, MAX_DESCRICAO, MAX_TITULO, ROTULO_STATUS, type ConsultoriaResumo, type StatusConsultoria } from '@/lib/consultorias/tipos'
+import { MAX_AREA, MAX_DESCRICAO, MAX_TITULO, ROTULO_STATUS, formatarTempo, type ConsultoriaResumo, type StatusConsultoria } from '@/lib/consultorias/tipos'
 
 type Pessoa = { id: string; nome: string }
 
@@ -99,6 +99,7 @@ export default function ConsultoriasPage({ consultorias, equipe }: { consultoria
                 <p className="mt-2 flex items-center gap-4 text-[11px] text-[var(--color-ink-3)]">
                   <span className="flex items-center gap-1"><Mail size={12} /> {c.registros} {c.registros === 1 ? 'registro' : 'registros'}</span>
                   <span className="flex items-center gap-1"><Paperclip size={12} /> {c.anexos} {c.anexos === 1 ? 'arquivo' : 'arquivos'}</span>
+                  <span className="flex items-center gap-1"><Clock size={12} /> {c.minutos > 0 ? formatarTempo(c.minutos) : 'sem horas'}</span>
                   <span>mexida em {dataBR(c.atualizado_em)}</span>
                 </p>
               </Link>

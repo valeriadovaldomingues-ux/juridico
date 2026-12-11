@@ -1,7 +1,7 @@
 import type { AgendaTimeEntry, AgendaTimeEntryBillingStatus } from '@/types'
 
 export interface AgendaTimeEntryDraft {
-  agenda_item_id: string
+  agenda_item_id: string | null
   cliente_id?: string | null
   processo_id?: string | null
   descricao_atividade?: string
@@ -144,7 +144,7 @@ export function buildAgendaTimeEntrySummary(entries: AgendaTimeEntry[]): AgendaT
 }
 
 export function createAgendaTimeEntryPayload(input: {
-  agenda_item_id?: string
+  agenda_item_id?: string | null
   cliente_id?: string | null
   processo_id?: string | null
   descricao_atividade?: string
