@@ -113,6 +113,13 @@ describe('KANBAN_ONLY_MODE — perfis não-sócio restritos ao Kanban', () => {
     }
   })
 
+  // 10/12/2026: Consultorias aberto a toda a equipe, inclusive quem está no modo restrito.
+  it.each(['advogado', 'gerente', 'estagiario', 'administrativo'])('%s passa em /consultorias', async (role) => {
+    asUser(role)
+    expectPassThru(await proxy(req('/consultorias')))
+    expectPassThru(await proxy(req('/consultorias/abc')))
+  })
+
   it.each([
     ['advogado', '/documentos'], ['advogado', '/monitoramento'], ['advogado', '/ia-juridica'],
     ['gerente', '/documentos'], ['gerente', '/relatorios'], ['gerente', '/importar'], ['gerente', '/automacoes'],

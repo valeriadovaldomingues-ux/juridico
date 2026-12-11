@@ -23,8 +23,8 @@ const KANBAN_ONLY_EXEMPT_ROLES: UserRole[] = ['socio', 'cliente', 'comercial']
 // Isenção por ROTA (diferente da isenção por papel acima): liberada pra
 // TODOS os papéis mesmo com o modo restrito ligado, sem abrir o resto do
 // sistema. Hoje só o INPI, a pedido da Valéria em 22/09/2026 — "todo mundo
-// vê INPI" (e, em 08/10/2026, Horas e Reuniões PEDV, abertos a toda a equipe). Espelhado em src/proxy.ts.
-const KANBAN_ONLY_EXTRA_ROUTES = ['/inpi', '/horas', '/reunioes']
+// vê INPI" (e, em 08/10/2026, Horas e Reuniões PEDV, abertos a toda a equipe; em 10/12/2026, Consultorias). Espelhado em src/proxy.ts.
+const KANBAN_ONLY_EXTRA_ROUTES = ['/inpi', '/horas', '/reunioes', '/consultorias']
 
 // ─── Roles internos (staff) — usados para filtrar UIs internas ───────────────
 // 'cliente' é um role externo do portal e não deve aparecer em
@@ -269,6 +269,7 @@ export const ALLOWED_ROUTES: Record<UserRole, string[]> = {
     '/kanban',
     '/reunioes',
     '/horas',
+    '/consultorias',
     '/publicacoes',
     '/documentos',
     '/ferramentas-pdf',
@@ -279,6 +280,7 @@ export const ALLOWED_ROUTES: Record<UserRole, string[]> = {
     '/clientes',
     '/inpi',
     '/kanban',
+    '/consultorias',
     '/comercial',
     '/ferramentas-pdf',
     '/tv/painel-diario',
@@ -292,6 +294,7 @@ export const ALLOWED_ROUTES: Record<UserRole, string[]> = {
     '/kanban',
     '/reunioes',
     '/horas',
+    '/consultorias',
     '/documentos',
     '/ferramentas-pdf',
     '/importar',
@@ -307,6 +310,7 @@ export const ALLOWED_ROUTES: Record<UserRole, string[]> = {
     '/kanban',
     '/reunioes',
     '/horas',
+    '/consultorias',
     '/publicacoes',
     '/documentos',
     '/ferramentas-pdf',
@@ -324,6 +328,7 @@ export const ALLOWED_ROUTES: Record<UserRole, string[]> = {
     '/kanban',
     '/reunioes',
     '/horas',
+    '/consultorias',
     '/publicacoes',
     '/documentos',
     '/ferramentas-pdf',
@@ -346,6 +351,7 @@ export const ALLOWED_ROUTES: Record<UserRole, string[]> = {
     '/kanban',
     '/reunioes',
     '/horas',
+    '/consultorias',
     '/publicacoes',
     '/financeiro',
     '/financeiro/cobrancas',
