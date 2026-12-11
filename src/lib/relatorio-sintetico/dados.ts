@@ -96,7 +96,21 @@ export async function montarRelatorioSintetico(supabase: SupabaseClient, pessoaI
     : []
 
   const ids = [...new Set([...qualificacaoPorProcesso.keys(), ...doCliente.map(p => p.id)])]
-  if (ids.length === 0) return { pessoa: pessoa.nome, processos: [], emitidoEm: agora }
+  return { pessoa: pessoa.nome, processos: await montarProcessosRel(supabase, ids, qualificacaoPorProcesso), emitidoEm: agora }
+}
+
+/** Relatório sintético de uma EMPRESA (cadastro de cliente): todos os processos em que ela é a cliente. */
+export async function montarRelatorioSinteticoDaEmpresa(supabase: SupabaseClient, clienteId: string, agora = new Date()): Promise<RelatorioSintetico | null> {
+  const { data: cliente } = await supabase.from('clientes').select('id, nome').eq('id', clienteId).maybeSingle()
+  if (!cliente) return null
+  const doCliente = await todasAsLinhas<{ id: string }>((de, ate) => supabase.from('processos').select('id').eq('cliente_id', clienteId).range(de, ate))
+  const processos = await montarProcessosRel(supabase, doCliente.map(p => p.id), new Map())
+  return { pessoa: cliente.nome as string, processos, emitidoEm: agora }
+}
+
+/** Dados do processo, partes e andamentos de cada processo (comum aos relatórios por pessoa e por empresa). */
+async function montarProcessosRel(supabase: SupabaseClient, ids: string[], qualificacaoPorProcesso: Map<string, string | null>): Promise<ProcessoRel[]> {
+  if (ids.length === 0) return []
 
   const campos = 'id, numero_processo, titulo, area_direito, status, fase, tribunal, vara, comarca, classe_processual, valor_causa, data_distribuicao, observacoes, advogado_caso_id, cliente:clientes(nome)'
   const processos: Record<string, unknown>[] = []
@@ -152,5 +166,5 @@ export async function montarRelatorioSintetico(supabase: SupabaseClient, pessoaI
     }
   })
   saida.sort((a, b) => (a.status === 'ativo' ? 0 : 1) - (b.status === 'ativo' ? 0 : 1) || a.numero.localeCompare(b.numero, 'pt-BR', { numeric: true }))
-  return { pessoa: pessoa.nome, processos: saida, emitidoEm: agora }
+  return saida
 }
