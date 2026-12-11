@@ -18,7 +18,7 @@ export default async function RelatorioSinteticoPage() {
         <h1 className="text-[22px] font-semibold text-[#0f1923] tracking-tight">Relatório sintético de processos</h1>
       </div>
       <p className="text-[13px] text-[#6b7280]">
-        PDF com todos os processos em que a pessoa é parte (em qualquer empresa dela): dados do processo, partes e andamentos, no padrão do relatório do EasyJur.
+        PDF com todos os processos de uma empresa (cliente) ou de uma pessoa que é parte em processos de várias empresas dela (ex.: José Silvestre): dados do processo, partes e andamentos, no padrão do relatório do EasyJur.
       </p>
       <RelatorioSinteticoForm pessoas={pessoas} />
     </div>
