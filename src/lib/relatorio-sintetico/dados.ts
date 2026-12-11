@@ -3,6 +3,7 @@
 // com dados do processo, partes e andamentos. Só leitura; não traz valores de honorários.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { calculateEffectiveMinutes } from '@/lib/agenda-time-entries'
 
 export interface ParteRel { nome: string; tipo: string; qualificacao: string | null }
 export interface AndamentoRel { data: string; tipo: string; descricao: string }
@@ -26,7 +27,17 @@ export interface ProcessoRel {
   partes: ParteRel[]
   andamentos: AndamentoRel[]
 }
-export interface RelatorioSintetico { pessoa: string; processos: ProcessoRel[]; emitidoEm: Date }
+/** Consultoria da empresa no relatório: sem valores em dinheiro (só o tempo). */
+export interface ConsultoriaRel {
+  titulo: string
+  situacao: string
+  area: string | null
+  dataPedido: string // dd/mm/aaaa
+  responsavel: string | null
+  minutos: number
+  descricao: string | null
+}
+export interface RelatorioSintetico { pessoa: string; processos: ProcessoRel[]; emitidoEm: Date; consultorias?: ConsultoriaRel[] }
 
 const TIPOS_PARTE: Record<string, string> = { autor: 'Autor', reu: 'Réu', terceiro: 'Terceiro', outro: 'Cliente' }
 const TIPOS_ANDAMENTO: Record<string, string> = {
@@ -105,7 +116,34 @@ export async function montarRelatorioSinteticoDaEmpresa(supabase: SupabaseClient
   if (!cliente) return null
   const doCliente = await todasAsLinhas<{ id: string }>((de, ate) => supabase.from('processos').select('id').eq('cliente_id', clienteId).range(de, ate))
   const processos = await montarProcessosRel(supabase, doCliente.map(p => p.id), new Map())
-  return { pessoa: cliente.nome as string, processos, emitidoEm: agora }
+  return { pessoa: cliente.nome as string, processos, consultorias: await consultoriasDaEmpresa(supabase, clienteId), emitidoEm: agora }
+}
+
+const SITUACAO_CONSULTORIA: Record<string, string> = { em_andamento: 'Em andamento', aguardando_cliente: 'Aguardando cliente', concluida: 'Concluída', arquivada: 'Arquivada' }
+
+/** Consultorias da empresa (as arquivadas ficam de fora), da mais nova para a mais antiga, com o tempo lançado em cada uma. */
+async function consultoriasDaEmpresa(supabase: SupabaseClient, clienteId: string): Promise<ConsultoriaRel[]> {
+  const linhas = (await todasAsLinhas<{ id: string; titulo: string; area: string | null; status: string; descricao: string | null; responsavel_id: string | null; data_pedido: string }>((de, ate) =>
+    supabase.from('consultorias').select('id, titulo, area, status, descricao, responsavel_id, data_pedido').eq('cliente_id', clienteId).range(de, ate)))
+    .filter(c => c.status !== 'arquivada')
+  if (linhas.length === 0) return []
+
+  const minutosPor = new Map<string, number>()
+  for (const grupo of em(linhas.map(c => c.id), 80)) {
+    const horas = await todasAsLinhas<{ consultoria_id: string; duracao_calculada_minutos: number | null; duracao_manual_minutos: number | null; usa_duracao_manual: boolean }>((de, ate) =>
+      supabase.from('agenda_time_entries').select('consultoria_id, duracao_calculada_minutos, duracao_manual_minutos, usa_duracao_manual').in('consultoria_id', grupo).range(de, ate))
+    for (const h of horas) minutosPor.set(h.consultoria_id, (minutosPor.get(h.consultoria_id) ?? 0) + (calculateEffectiveMinutes(h) ?? 0))
+  }
+  const { data: perfis } = await supabase.from('profiles').select('id, nome')
+  const nomePerfil = new Map((perfis ?? []).map(p => [p.id as string, p.nome as string]))
+
+  return linhas
+    .sort((a, b) => b.data_pedido.localeCompare(a.data_pedido))
+    .map(c => ({
+      titulo: c.titulo, situacao: SITUACAO_CONSULTORIA[c.status] ?? c.status, area: c.area, dataPedido: brData(c.data_pedido),
+      responsavel: c.responsavel_id ? nomePerfil.get(c.responsavel_id) ?? null : null, minutos: minutosPor.get(c.id) ?? 0,
+      descricao: c.descricao?.trim() || null,
+    }))
 }
 
 /** Dados do processo, partes e andamentos de cada processo (comum aos relatórios por pessoa e por empresa). */

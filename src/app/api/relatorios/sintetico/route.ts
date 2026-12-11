@@ -14,7 +14,7 @@ function slug(v: string) {
 
 // GET /api/relatorios/sintetico                 → pessoas que têm processos ligados (para a tela)
 // GET /api/relatorios/sintetico?pessoa_id=<id>  → PDF "Relatório sintético de processos" em nome da pessoa
-// GET /api/relatorios/sintetico?cliente_id=<id> → o mesmo PDF, com todos os processos de uma empresa (cadastro de cliente)
+// GET /api/relatorios/sintetico?cliente_id=<id> → PDF do cliente (empresa ou pessoa): todos os processos, com partes e andamentos, e as consultorias
 export async function GET(req: NextRequest) {
   const auth = await apiGuard([...ROLES])
   if (auth instanceof NextResponse) return auth
@@ -29,7 +29,7 @@ export async function GET(req: NextRequest) {
     if (!isUUID(clienteId)) return NextResponse.json({ error: 'Empresa inválida.' }, { status: 400 })
     relatorio = await montarRelatorioSinteticoDaEmpresa(supabase, clienteId)
     if (!relatorio) return NextResponse.json({ error: 'Empresa não encontrada.' }, { status: 404 })
-    bytes = await gerarRelatorioSinteticoPdf(relatorio, { rotuloNome: 'Cliente', textoVazio: 'Nenhum processo cadastrado para esta empresa.' })
+    bytes = await gerarRelatorioSinteticoPdf(relatorio, { rotuloNome: 'Cliente', titulo: 'RELATÓRIO DO CLIENTE: PROCESSOS E CONSULTORIAS', textoVazio: 'Nenhum processo cadastrado para este cliente.' })
   } else {
     if (!isUUID(pessoaId!)) return NextResponse.json({ error: 'Pessoa inválida.' }, { status: 400 })
     relatorio = await montarRelatorioSintetico(supabase, pessoaId!)

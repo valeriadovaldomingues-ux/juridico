@@ -60,7 +60,11 @@ export interface OpcoesRelatorioPdf {
   rotuloNome?: string
   /** Texto exibido quando não há processos. */
   textoVazio?: string
+  /** Título da capa (padrão "RELATÓRIO SINTÉTICO DE PROCESSOS"). */
+  titulo?: string
 }
+
+const tempoTexto = (min: number) => (min <= 0 ? 'sem horas lançadas' : `${Math.floor(min / 60)}h${String(min % 60).padStart(2, '0')}`)
 
 export async function gerarRelatorioSinteticoPdf(r: RelatorioSintetico, opcoes: OpcoesRelatorioPdf = {}): Promise<Uint8Array> {
   const pdf = await PDFDocument.create()
@@ -93,17 +97,19 @@ export async function gerarRelatorioSinteticoPdf(r: RelatorioSintetico, opcoes: 
   }
 
   novaPagina()
-  const titulo = 'RELATÓRIO SINTÉTICO DE PROCESSOS'
+  const titulo = opcoes.titulo ?? 'RELATÓRIO SINTÉTICO DE PROCESSOS'
   linha(titulo, { negrito: true, tam: 16, x: (LARGURA - negrito.widthOfTextAtSize(titulo, 16)) / 2 })
   y -= 6
   linha(`${opcoes.rotuloNome ?? 'Em nome de'}: ${r.pessoa}`, { negrito: true })
   linha(`${r.processos.length} ${r.processos.length === 1 ? 'processo' : 'processos'}`)
+  if (r.consultorias) linha(`${r.consultorias.length} ${r.consultorias.length === 1 ? 'consultoria' : 'consultorias'}`)
   linha(`Emitido em ${new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' }).format(r.emitidoEm)}`)
   y -= 8
 
   if (r.processos.length === 0) {
     linha(opcoes.textoVazio ?? 'Nenhum processo ligado a esta pessoa.')
-    return pdf.save()
+    if (!r.consultorias?.length) return pdf.save()
+    y -= 8
   }
 
   for (const p of r.processos) {
@@ -127,6 +133,23 @@ export async function gerarRelatorioSinteticoPdf(r: RelatorioSintetico, opcoes: 
     if (p.andamentos.length === 0) paragrafo(null, 'Nenhum andamento registrado.', 8)
     for (const a of p.andamentos) paragrafo(null, `${a.data} — ${a.tipo}: ${a.descricao}`, 8)
     y -= 10
+  }
+
+  if (r.consultorias?.length) {
+    garantir(6)
+    y -= 6
+    linha('CONSULTORIAS', { negrito: true, tam: 13 })
+    regua()
+    y -= 8
+    for (const c of r.consultorias) {
+      garantir(6)
+      for (const l of wrapText(c.titulo, negrito, TAM, LARGURA_TEXTO)) { garantir(1); linha(l, { negrito: true }) }
+      for (const [rotulo, valor] of [
+        ['Situação', c.situacao], ['Data do pedido', c.dataPedido], ['Área', c.area], ['Responsável', c.responsavel], ['Tempo', tempoTexto(c.minutos)],
+      ] as const) if (valor) paragrafo(rotulo, valor, 8)
+      if (c.descricao) paragrafo('Resumo', c.descricao, 8)
+      y -= 8
+    }
   }
 
   return pdf.save()
