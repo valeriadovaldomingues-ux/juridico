@@ -68,7 +68,10 @@ export interface RelatorioClienteData {
     total_minutos: number
     itens: Array<{
       id:             string
-      agenda_item_id: string
+      /** Hora lançada pela Agenda; vazio quando foi lançada direto na consultoria. */
+      agenda_item_id: string | null
+      /** Consultoria (área Consultorias) em que a hora foi lançada, quando for o caso. */
+      consultoria_id: string | null
       processo_id:    string | null
       data:           string
       descricao:      string
@@ -197,22 +200,48 @@ export async function GET(req: NextRequest) {
   // ── 3c. Horas lançadas para o cliente (com ou sem processo) ────────────────────
   let horasQuery = supabase
     .from('agenda_time_entries')
-    .select('id, agenda_item_id, processo_id, inicio_em, descricao_atividade, usa_duracao_manual, duracao_manual_minutos, duracao_calculada_minutos, cobravel')
+    .select('id, agenda_item_id, consultoria_id, processo_id, inicio_em, descricao_atividade, usa_duracao_manual, duracao_manual_minutos, duracao_calculada_minutos, cobravel')
     .eq('cliente_id', cliente_id)
     .order('inicio_em', { ascending: false })
   if (dataCorte) horasQuery = horasQuery.gte('inicio_em', dataCorte)
   const { data: horasBrutas } = await horasQuery
   const horasItens = ((horasBrutas ?? []) as Array<Record<string, unknown>>).map(h => ({
     id:             String(h.id),
-    agenda_item_id: String(h.agenda_item_id),
+    agenda_item_id: (h.agenda_item_id as string | null) ?? null,
+    consultoria_id: (h.consultoria_id as string | null) ?? null,
     processo_id:    (h.processo_id as string | null) ?? null,
     data:           String(h.inicio_em).slice(0, 10),
     descricao:      String(h.descricao_atividade ?? ''),
     minutos:        Number((h.usa_duracao_manual ? h.duracao_manual_minutos : h.duracao_calculada_minutos) ?? 0),
     cobravel:       Boolean(h.cobravel),
   }))
-  const comHoras = new Set(horasItens.map(h => h.agenda_item_id))
-  const atividadesComHoras = atividadesData.map(a => ({ ...a, sem_horas: !comHoras.has(a.id) }))
+  const comHoras = new Set(horasItens.flatMap(h => [h.agenda_item_id, h.consultoria_id]).filter((v): v is string => !!v))
+
+  // As consultorias da área Consultorias (pedido, e-mails, horas) também são trabalho do cliente: entram na mesma lista.
+  let consultoriasQuery = supabase
+    .from('consultorias')
+    .select('id, titulo, status, data_pedido, descricao, responsavel_id')
+    .eq('cliente_id', cliente_id)
+    .neq('status', 'arquivada')
+    .order('data_pedido', { ascending: false })
+  if (dataCorte) consultoriasQuery = consultoriasQuery.gte('data_pedido', dataCorte.slice(0, 10))
+  const { data: consultoriasBrutas } = await consultoriasQuery
+  const consultoriasLista = (consultoriasBrutas ?? []) as Array<{ id: string; titulo: string; status: string; data_pedido: string; descricao: string | null; responsavel_id: string | null }>
+  const idsResp = [...new Set(consultoriasLista.map(c => c.responsavel_id).filter((v): v is string => !!v))]
+  const nomesResp = new Map<string, string>()
+  if (idsResp.length > 0) {
+    const { data: pessoas } = await supabase.from('profiles').select('id, nome').in('id', idsResp)
+    for (const p of (pessoas ?? []) as Array<{ id: string; nome: string }>) nomesResp.set(p.id, p.nome)
+  }
+  const consultoriasComoAtividade: RelatorioClienteData['atividades'] = consultoriasLista.map(c => ({
+    id: c.id, titulo: c.titulo, tipo: 'consultoria', status: c.status === 'concluida' ? 'concluido' : 'pendente',
+    data_inicio: c.data_pedido, descricao: c.descricao, responsavel: (c.responsavel_id && nomesResp.get(c.responsavel_id)) || null,
+    processo_id: null, sem_horas: false,
+  }))
+
+  const atividadesComHoras = [...atividadesData, ...consultoriasComoAtividade]
+    .map(a => ({ ...a, sem_horas: !comHoras.has(a.id) }))
+    .sort((a, b) => b.data_inicio.localeCompare(a.data_inicio))
 
   // ── 4. Tarefas Kanban ─────────────────────────────────────────────────────
   let tarefasData: RelatorioClienteData['tarefas'] = []
