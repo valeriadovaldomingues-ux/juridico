@@ -113,6 +113,10 @@ export function podeApagarItem(item: { autor_id: string | null }, quem: { id: st
   return quem.role === 'socio' || quem.role === 'gerente' || (!!item.autor_id && item.autor_id === quem.id)
 }
 
+/** Papéis que lançam horas no escritório (os mesmos das outras telas de horas; o estagiário lança pelo andamento). Comercial fica de fora. */
+export const PAPEIS_QUE_LANCAM_HORAS = ['estagiario', 'administrativo', 'advogado', 'gerente', 'socio'] as const
+export const podeLancarHoras = (role: string) => (PAPEIS_QUE_LANCAM_HORAS as readonly string[]).includes(role)
+
 /** 90 vira "1h30", 45 vira "45min", 60 vira "1h". */
 export function formatarTempo(minutos: number): string {
   const h = Math.floor(minutos / 60), m = minutos % 60

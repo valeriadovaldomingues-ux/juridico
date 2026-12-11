@@ -368,4 +368,17 @@ describe('horas dentro da consultoria', () => {
     expect(f.tabelas.consultorias).toHaveLength(1)
     expect(f.tabelas.agenda_time_entries).toHaveLength(1)
   })
+
+  it('papel que não lança horas no escritório (comercial) não lança, corrige nem apaga', async () => {
+    const f = novo()
+    const a = await criada(f)
+    const comercial = { id: 'u-com', nome: 'Comercial', role: 'comercial' }
+    expect(await lancarHoras(f.db, comercial, a, duracao())).toMatchObject({ ok: false, status: 403 })
+    expect(f.tabelas.agenda_time_entries).toHaveLength(0)
+    await lancarHoras(f.db, debora, a, duracao())
+    const id = f.tabelas.agenda_time_entries[0].id as string
+    expect(await editarHoras(f.db, { ...comercial, id: 'u-debora' }, a, id, duracao())).toMatchObject({ ok: false, status: 403 })
+    expect(await apagarHoras(f.db, { ...comercial, id: 'u-debora' }, a, id)).toMatchObject({ ok: false, status: 403 })
+    expect(f.tabelas.agenda_time_entries).toHaveLength(1)
+  })
 })

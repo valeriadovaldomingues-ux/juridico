@@ -10,7 +10,7 @@ import SearchableCombobox from '@/components/ui/SearchableCombobox'
 import { fetchClienteOptions } from '@/lib/search/remote'
 import {
   CATEGORIAS_ANEXO, MAX_ASSUNTO, MAX_BYTES, MAX_DESCRICAO, MAX_TEXTO, MAX_TITULO, ROTULO_ANEXO, ROTULO_REGISTRO, ROTULO_STATUS,
-  STATUS_CONSULTORIA, TIPOS_REGISTRO, formatarTempo, podeApagarConsultoria, podeApagarItem, podeMexerNaHora,
+  STATUS_CONSULTORIA, TIPOS_REGISTRO, formatarTempo, podeApagarConsultoria, podeApagarItem, podeLancarHoras, podeMexerNaHora,
   type AnexoConsultoria, type CategoriaAnexo, type ConsultoriaCompleta, type HoraConsultoria, type RegistroConsultoria, type StatusConsultoria, type TipoRegistro,
 } from '@/lib/consultorias/tipos'
 import { COR_STATUS } from '../ConsultoriasPage'
@@ -215,7 +215,9 @@ function Horas({ consultoriaId, horas, total, eu, semCliente }: { consultoriaId:
         <p className="text-[13px] text-[var(--color-ink-3)]">Total: <strong className="text-[var(--color-ink)]">{formatarTempo(total)}</strong> · entram no relatório de horas do cliente</p>
       </div>
 
-      {semCliente
+      {!podeLancarHoras(eu.role)
+        ? <p className="text-[13px] text-[var(--color-ink-3)]">Seu perfil não lança horas. Elas aparecem aqui quando a equipe jurídica lança.</p>
+        : semCliente
         ? <p className="text-[13px] text-amber-700">Esta consultoria está sem cliente. Escolha o cliente (campo acima) para poder lançar horas.</p>
         : (
           <div className="rounded-xl border border-[var(--color-border)] bg-white p-3.5 space-y-2.5">

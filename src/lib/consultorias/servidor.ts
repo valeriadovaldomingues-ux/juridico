@@ -10,7 +10,7 @@ import { lerTempo, type EntradaHoras } from '@/lib/horas/lancar'
 import type { Db, Falha, Quem, Storage } from '@/lib/kanban/conversa'
 import {
   MAX_AREA, MAX_ASSUNTO, MAX_BYTES, MAX_DESCRICAO, MAX_TEXTO, MAX_TITULO,
-  ehCategoriaAnexo, ehStatus, ehTipoRegistro, podeApagarConsultoria, podeApagarItem, podeMexerNaHora,
+  ehCategoriaAnexo, ehStatus, ehTipoRegistro, podeApagarConsultoria, podeApagarItem, podeLancarHoras, podeMexerNaHora,
   type AnexoConsultoria, type ConsultoriaCompleta, type ConsultoriaResumo, type HoraConsultoria, type RegistroConsultoria,
 } from './tipos'
 
@@ -361,6 +361,7 @@ function lerHora(e: EntradaHora) {
  * cliente), mas sem item na Agenda: a consultoria é a "tarefa". Valor por hora não é tratado aqui (é dos sócios, na aba Horas).
  */
 export async function lancarHoras(db: Db, quem: Quem, consultoriaId: string, e: EntradaHora): Promise<{ ok: true; id: string } | Falha> {
+  if (!podeLancarHoras(quem.role)) return falha('Seu papel não lança horas no escritório.', 403)
   const lida = lerHora(e)
   if (!lida.ok) return falha(lida.erro, 400)
   const { data: c, error } = await db.from('consultorias').select('id, titulo, cliente_id').eq('id', consultoriaId).maybeSingle()
@@ -382,6 +383,7 @@ export async function lancarHoras(db: Db, quem: Quem, consultoriaId: string, e: 
 
 /** Acha uma hora da consultoria e confere se `quem` pode mexer nela. */
 async function horaParaMexer(db: Db, quem: Quem, consultoriaId: string, id: string, verbo: 'alterar' | 'apagar') {
+  if (!podeLancarHoras(quem.role)) return falha('Seu papel não lança horas no escritório.', 403)
   const { data, error } = await db.from('agenda_time_entries')
     .select('id, criado_por, valor_hora, status_cobranca').eq('id', id).eq('consultoria_id', consultoriaId).maybeSingle()
   checar(error)
