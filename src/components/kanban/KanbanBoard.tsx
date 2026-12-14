@@ -5,6 +5,7 @@ import {
   DndContext, DragEndEvent, DragOverlay, DragStartEvent,
   PointerSensor, useSensor, useSensors,
 } from '@dnd-kit/core'
+import { criarAtualizador } from '@/lib/kanban/atualizador'
 import { sobOPonteiro } from '@/lib/kanban/colisao'
 import { aoSoltar, colunaConcluidos, colunaNaTela, listaDeConcluidos, separarConcluidos } from '@/lib/kanban/concluidos'
 import { CheckSquare, EyeOff, Plus, RefreshCw, Search, X } from 'lucide-react'
@@ -73,7 +74,14 @@ function doQuadro(view: 'personal' | 'office', tasks: KanbanTask[]): KanbanTask[
 
 export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
   // ── Estado dos dados ────────────────────────────────────────────────────────
-  const [tasks,       setTasks]       = useState<KanbanTask[]>([])
+  const [tasks,       setTasksBruto]  = useState<KanbanTask[]>([])
+  // Toda mudança feita por quem está na tela passa por aqui: a atualização automática espera uns segundos depois dela,
+  // para não trazer do servidor a versão antiga e fazer o cartão "pular" de volta antes do PATCH terminar.
+  const ultimaMudancaLocalRef = useRef(0)
+  const setTasks = useCallback((valor: React.SetStateAction<KanbanTask[]>) => {
+    ultimaMudancaLocalRef.current = Date.now()
+    setTasksBruto(valor)
+  }, [])
   const [currentUser, setCurrentUser] = useState<KanbanProfile | null>(null)
   const [profiles,    setProfiles]    = useState<KanbanProfile[]>([])
   const [processos,   setProcessos]   = useState<Processo[]>([])
@@ -185,7 +193,7 @@ export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
           .slice().sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
         const allProcessos = (processosResult.data ?? []) as Processo[]
 
-        setTasks(doQuadro(view, tasksData as KanbanTask[]))
+        setTasksBruto(doQuadro(view, tasksData as KanbanTask[]))
         setProfiles(allProfiles)
         setProcessos(allProcessos)
 
@@ -281,6 +289,42 @@ export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
     return () => document.removeEventListener('visibilitychange', aoVoltarParaAba)
   }, [sincronizar])
 
+  // ── Atualização ao vivo (Kanban → Kanban) ───────────────────────────────────
+  // Quando outra pessoa mexe num cartão (move, edita, conclui, cria), o quadro de quem está olhando se atualiza
+  // sozinho: na hora, por aviso do banco (Realtime), e a cada 20 s por garantia (se o aviso falhar). Também ao voltar para a aba.
+  const recarregarCartoes = useCallback(async () => {
+    const carga = cargaRef.current
+    const dados = await getKanbanTasks()
+    // Uma carga completa começou no meio do caminho, ou a pessoa mexeu num cartão: descarta esta resposta.
+    if (carga !== cargaRef.current || emEdicaoRef.current) return
+    if (Date.now() - ultimaMudancaLocalRef.current < 4000) throw new Error('mudança local recente')
+    setTasksBruto(doQuadro(view, dados as KanbanTask[]))
+    setAtualizadoEm(new Date())
+  }, [view])
+
+  useEffect(() => {
+    const atualizador = criarAtualizador({
+      executar: recarregarCartoes,
+      pausado: () => emEdicaoRef.current || Date.now() - ultimaMudancaLocalRef.current < 4000,
+      esperaMs: 800,
+      novaTentativaMs: 2000,
+    })
+    const supabase = createClient()
+    const canal = supabase
+      .channel(`kanban-ao-vivo-${view}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'kanban_tasks' }, () => atualizador.pedir())
+      .subscribe()
+    const relogio = setInterval(() => { if (document.visibilityState === 'visible') atualizador.pedir() }, 20_000)
+    function aoVoltarParaAba() { if (document.visibilityState === 'visible') atualizador.pedir() }
+    document.addEventListener('visibilitychange', aoVoltarParaAba)
+    return () => {
+      atualizador.parar()
+      clearInterval(relogio)
+      document.removeEventListener('visibilitychange', aoVoltarParaAba)
+      supabase.removeChannel(canal)
+    }
+  }, [recarregarCartoes, view])
+
   // Sincroniza as colunas do escritório quando tasks ou profiles mudam
   useEffect(() => {
     if (view === 'office' && profiles.length > 0) {
@@ -294,7 +338,7 @@ export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
   const handleTasksChange = useCallback((updated: KanbanTask[]) => {
     const porId = new Map(updated.map(t => [t.id, t]))
     setTasks(prev => prev.map(t => porId.get(t.id) ?? t))
-  }, [])
+  }, [setTasks])
 
   const handleEdit = useCallback((task: KanbanTask) => {
     setModalTask(task)
@@ -309,7 +353,7 @@ export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
       // Recarrega para consistência
       getKanbanTasks().then(data => setTasks(doQuadro(view, data as KanbanTask[])))
     }
-  }, [view])
+  }, [view, setTasks])
 
   // Arquivar cards concluídos (qualquer perfil): saem do quadro e ficam em "Ver arquivadas".
   const handleArchive = useCallback(async (ids: string[]) => {
@@ -329,7 +373,7 @@ export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
       // Recarrega para refletir o que realmente foi arquivado
       getKanbanTasks().then(data => setTasks(doQuadro(view, data as KanbanTask[])))
     }
-  }, [view])
+  }, [view, setTasks])
 
   // Trocar o status direto no card (quadro estilo Trello, sem colunas de status).
   const handleStatusChange = useCallback((task: KanbanTask, status: KanbanStatus) => {
@@ -342,7 +386,7 @@ export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
       headers: { 'Content-Type': 'application/json' },
       body:    JSON.stringify({ status }),
     }).then(res => { if (!res.ok) setTasks(anterior) }).catch(() => setTasks(anterior))
-  }, [tasks])
+  }, [tasks, setTasks])
 
   // `destino` = coluna já escolhida no formulário; sem ele, o cartão nasce para quem está criando.
   const handleAddTask = useCallback((status: KanbanStatus, destino?: string) => {
@@ -369,19 +413,19 @@ export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
       // mantém o que a resposta não traz (contagem de comentários e anexos)
       setTasks(prev => prev.map(t => t.id === modalTask.id ? { ...t, ...(updated as KanbanTask) } : t))
     }
-  }, [modalTask, listasMapeadas, profiles, recolhidas, salvarRecolhidas, view])
+  }, [modalTask, listasMapeadas, profiles, recolhidas, salvarRecolhidas, view, setTasks])
 
   const handleContagem = useCallback((id: string, comentarios: number, anexos: number) => {
     setTasks(prev => prev.map(t => t.id === id
       ? { ...t, kanban_comentarios: [{ count: comentarios }], kanban_anexos: [{ count: anexos }] }
       : t))
-  }, [])
+  }, [setTasks])
 
   const handleEtiquetas = useCallback((id: string, etiquetas: Array<{ id: string; nome: string; cor: string }>) => {
     setTasks(prev => prev.map(t => t.id === id
       ? { ...t, kanban_cartao_etiquetas: etiquetas.map(etiqueta => ({ etiqueta })) }
       : t))
-  }, [])
+  }, [setTasks])
 
   // ── Seleção de vários cartões ───────────────────────────────────────────────
 
