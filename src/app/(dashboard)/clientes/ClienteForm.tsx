@@ -3,11 +3,12 @@
 import { useState, useRef, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
-import { maskCpfCnpj, maskPhone, maskCEP, validateCPF, validateEmail, onlyDigits } from '@/lib/masks'
+import { maskCpfCnpj, maskPhone, maskCEP, onlyDigits } from '@/lib/masks'
 import { Loader2, CheckCircle2, AlertCircle } from 'lucide-react'
 import type { Cliente } from '@/types'
 import SearchableCombobox, { type SearchableComboboxOption } from '@/components/ui/SearchableCombobox'
 import { fetchClienteOptions } from '@/lib/search/remote'
+import { validarCampoCliente } from '@/lib/clientes/validacao'
 
 // ─── Constantes ───────────────────────────────────────────────────────────────
 
@@ -156,46 +157,11 @@ export default function ClienteForm({
   // ── Validações por campo ───────────────────────────────────────────────────
 
   function validateField(field: keyof FormFields, value: string) {
-    switch (field) {
-      case 'nome':
-        if (!value.trim()) { setError('nome', 'Nome é obrigatório'); return false }
-        clearError('nome'); return true
-
-      case 'cpf_cnpj':
-        if (form.tipo_pessoa === 'fisica') {
-          const digits = onlyDigits(value)
-          if (!digits) { setError('cpf_cnpj', 'CPF é obrigatório'); return false }
-          if (digits.length < 11) { setError('cpf_cnpj', 'CPF incompleto'); return false }
-          if (!validateCPF(value)) { setError('cpf_cnpj', 'CPF inválido'); return false }
-        }
-        clearError('cpf_cnpj'); return true
-
-      case 'email':
-        if (!value.trim()) { setError('email', 'E-mail é obrigatório'); return false }
-        if (!validateEmail(value)) { setError('email', 'E-mail inválido'); return false }
-        clearError('email'); return true
-
-      case 'celular': {
-        const digits = onlyDigits(value)
-        if (value && digits.length < 10) { setError('celular', 'Número incompleto'); return false }
-        clearError('celular'); return true
-      }
-
-      case 'telefone': {
-        const digits = onlyDigits(value)
-        if (value && digits.length < 10) { setError('telefone', 'Número incompleto'); return false }
-        clearError('telefone'); return true
-      }
-
-      case 'cep': {
-        const digits = onlyDigits(value)
-        if (value && digits.length < 8) { setError('cep', 'CEP incompleto'); return false }
-        clearError('cep'); return true
-      }
-
-      default:
-        return true
-    }
+    // Regra única em src/lib/clientes/validacao.ts: só o nome é obrigatório; o que for preenchido é conferido.
+    if (field !== 'nome' && field !== 'cpf_cnpj' && field !== 'email' && field !== 'celular' && field !== 'telefone' && field !== 'cep') return true
+    const erro = validarCampoCliente(field, value, form.tipo_pessoa)
+    if (erro) { setError(field, erro); return false }
+    clearError(field); return true
   }
 
   function handleBlur(field: keyof FormFields) {
@@ -372,7 +338,6 @@ export default function ClienteForm({
             <FieldWrapper
               field="cpf_cnpj"
               label={form.tipo_pessoa === 'juridica' ? 'CNPJ' : 'CPF'}
-              required={form.tipo_pessoa === 'fisica'}
               errors={errors} touched={touched} form={form}
             >
               <input
@@ -388,7 +353,7 @@ export default function ClienteForm({
 
           {/* E-mail */}
           <div>
-            <FieldWrapper field="email" label="E-mail" required errors={errors} touched={touched} form={form}>
+            <FieldWrapper field="email" label="E-mail" errors={errors} touched={touched} form={form}>
               <input
                 type="email"
                 value={form.email}
