@@ -1,9 +1,14 @@
 import type { Ferramenta } from './ferramentas'
 import { descricaoComMarca } from './marca'
 import { entradaDeTempo, formatarTempo, hojeBrasilia, informouTempo, lerTempoDosArgumentos } from './tempo'
-import { adicionarRegistro, criarConsultoria, lancarHoras, listarConsultorias, obterConsultoria } from '@/lib/consultorias/servidor'
-import { MAX_TEXTO, ROTULO_STATUS, TIPOS_REGISTRO, podeLancarHoras, type StatusConsultoria } from '@/lib/consultorias/tipos'
-import type { Quem } from '@/lib/kanban/conversa'
+import {
+  BUCKET_CONSULTORIAS, adicionarRegistro, confirmarAnexo, criarConsultoria, editarConsultoria, lancarHoras, listarConsultorias, obterConsultoria, solicitarAnexo,
+} from '@/lib/consultorias/servidor'
+import {
+  CATEGORIAS_ANEXO, MAX_BYTES, MAX_TEXTO, ROTULO_STATUS, STATUS_CONSULTORIA, TIPOS_REGISTRO, podeLancarHoras, podeMexerNaHora, type StatusConsultoria,
+} from '@/lib/consultorias/tipos'
+import { calculateEffectiveMinutes } from '@/lib/agenda-time-entries'
+import type { Quem, Storage } from '@/lib/kanban/conversa'
 
 // Consultorias no conector MCP: a mesma área "Consultorias" do PEDV (pedido, e-mails recebidos, respostas e horas).
 // Consultoria NÃO é compromisso da Agenda nem processo: as horas são lançadas direto na consultoria e entram no relatório
@@ -258,4 +263,172 @@ export const CONSULTORIAS_ESCRITA: Ferramenta[] = [
       return { gravado: true, id: r.id, ...resumo }
     },
   },
+  {
+    name: 'atualizar_consultoria',
+    description: 'Corrige uma consultoria que já existe (id de buscar_consultorias): título, cliente, área, descrição, situação (em_andamento, aguardando_cliente, concluida ou arquivada), responsável e data do pedido. Informe só o que muda. A `descricao` SUBSTITUI a descrição inteira (para acrescentar e-mail, resposta ou anotação use adicionar_registro_consultoria). Trocar o cliente leva junto as horas da consultoria (não vale se houver hora já faturada). Não apaga nada. Duas etapas: sem confirmar=true só mostra o antes e o depois.',
+    inputSchema: { type: 'object', properties: {
+      consultoria_id: { type: 'string', description: 'Id da consultoria (de buscar_consultorias)' },
+      titulo: { type: 'string', description: 'Novo assunto' },
+      cliente_id: { type: 'string', description: 'Novo cliente (de buscar_clientes)' },
+      area: { type: 'string', description: 'Nova área, em texto livre (vazio = tira a área)' },
+      descricao: { type: 'string', description: 'Nova descrição (substitui a atual; até 5.000 caracteres)' },
+      status: { type: 'string', enum: [...STATUS_CONSULTORIA], description: 'Nova situação' },
+      responsavel_id: { type: 'string', description: 'Id da pessoa responsável (vazio = sem responsável)' },
+      data_pedido: { type: 'string', description: 'AAAA-MM-DD do pedido' },
+      confirmar: CONFIRMAR,
+    }, required: ['consultoria_id'] },
+    async executar(args, ctx) {
+      const id = idValido(args.consultoria_id, 'consultoria')
+      exigirPapelQueLancaHoras(ctx)
+      const { data: atual, error } = await ctx.db.from('consultorias')
+        .select('id, titulo, cliente_id, area, descricao, status, responsavel_id, data_pedido').eq('id', id).maybeSingle()
+      if (error) throw new Error(error.message)
+      if (!atual) throw new Error('Consultoria não encontrada.')
+
+      const campos = ['titulo', 'cliente_id', 'area', 'descricao', 'status', 'responsavel_id', 'data_pedido'] as const
+      const pedidos = campos.filter(c => args[c] !== undefined)
+      if (pedidos.length === 0) throw new Error('Diga o que mudar: título, cliente, área, descrição, status, responsavel_id ou data_pedido.')
+      if (args.status !== undefined && !STATUS_CONSULTORIA.some(s => s === args.status)) throw new Error(`Situação inválida (${STATUS_CONSULTORIA.join(', ')}).`)
+      if (args.data_pedido !== undefined && !dataOk(args.data_pedido)) throw new Error('data_pedido inválida: use AAAA-MM-DD.')
+      for (const c of ['cliente_id', 'responsavel_id'] as const) {
+        const v = String(args[c] ?? '').trim()
+        if (args[c] !== undefined && v && !UUID.test(v)) throw new Error(`Id inválido em ${c}.`)
+      }
+
+      const novo = (c: (typeof campos)[number]) => {
+        const v = args[c]
+        if (c === 'status') return ROTULO_STATUS[v as StatusConsultoria]
+        return typeof v === 'string' ? v.trim() : v
+      }
+      const antes = (c: (typeof campos)[number]) => (c === 'status' ? ROTULO_STATUS[atual.status as StatusConsultoria] ?? atual.status : atual[c] ?? null)
+      const mudancas: Record<string, { de: unknown; para: unknown }> = {}
+      for (const c of pedidos) {
+        const de = antes(c), para = novo(c)
+        mudancas[c] = { de: typeof de === 'string' ? corta(de, 300) : de, para: typeof para === 'string' ? corta(para, 300) : para || null }
+      }
+      const resumo: Record<string, unknown> = { consultoria: atual.titulo, mudancas }
+      if (args.cliente_id !== undefined && String(args.cliente_id).trim() !== atual.cliente_id) {
+        resumo.aviso_horas = 'As horas lançadas nesta consultoria passam para o novo cliente (e entram no relatório dele). Se alguma já foi faturada, a troca é recusada.'
+      }
+      if (args.confirmar !== true) return previa(resumo)
+
+      const entrada: Record<string, unknown> = {}
+      for (const c of pedidos) entrada[c] = typeof args[c] === 'string' && c !== 'descricao' ? String(args[c]).trim() : args[c]
+      const r = await editarConsultoria(ctx.db, quemE(ctx), id, entrada)
+      if (!r.ok) throw new Error(r.erro)
+      return { gravado: true, id, ...resumo }
+    },
+  },
+  {
+    name: 'vincular_horas_a_consultoria',
+    description: 'Liga a uma consultoria horas que JÁ ESTAVAM lançadas (ex.: no compromisso que a consultoria tinha na Agenda). Use os ids de horas_lancadas (a coluna `id`). A hora continua sendo a mesma: só passa a aparecer também na consultoria, sem duplicar nem mudar o tempo no relatório do cliente. Só aceita hora do MESMO cliente da consultoria, que não esteja faturada nem ligada a outra consultoria; hora de outra pessoa só gerente ou sócio liga. Até 50 por vez. Duas etapas: sem confirmar=true só mostra o resumo.',
+    inputSchema: { type: 'object', properties: {
+      consultoria_id: { type: 'string', description: 'Id da consultoria (de buscar_consultorias)' },
+      hora_ids: { type: 'array', items: { type: 'string' }, description: 'Ids das horas (coluna id de horas_lancadas)' },
+      confirmar: CONFIRMAR,
+    }, required: ['consultoria_id', 'hora_ids'] },
+    async executar(args, ctx) {
+      const id = idValido(args.consultoria_id, 'consultoria')
+      exigirPapelQueLancaHoras(ctx)
+      if (!Array.isArray(args.hora_ids) || args.hora_ids.length === 0) throw new Error('Informe ao menos uma hora (hora_ids, de horas_lancadas).')
+      if (args.hora_ids.length > 50) throw new Error('No máximo 50 horas por vez.')
+      const horaIds = [...new Set(args.hora_ids.map(h => idValido(h, 'hora')))]
+      const c = await acharConsultoria(ctx, id)
+      if (!c.cliente_id) throw new Error('Esta consultoria está sem cliente. Escolha o cliente antes de ligar horas.')
+
+      const { data, error } = await ctx.db.from('agenda_time_entries')
+        .select('id, consultoria_id, cliente_id, inicio_em, usa_duracao_manual, duracao_manual_minutos, duracao_calculada_minutos, fim_em, descricao_atividade, status_cobranca, criado_por')
+        .in('id', horaIds)
+      if (error) throw new Error(error.message)
+      const achadas = (data ?? []) as Array<Record<string, unknown> & { id: string }>
+      const faltam = horaIds.filter(h => !achadas.some(a => a.id === h))
+      if (faltam.length) throw new Error(`Hora não encontrada: ${faltam.join(', ')}.`)
+
+      const quem = quemE(ctx)
+      for (const h of achadas) {
+        const nome = `${String(h.inicio_em).slice(0, 10)} · ${String(h.descricao_atividade ?? '')}`.trim()
+        if (h.consultoria_id === id) throw new Error(`A hora "${nome}" já está nesta consultoria.`)
+        if (h.consultoria_id) throw new Error(`A hora "${nome}" já está ligada a outra consultoria: não é mexida por aqui.`)
+        if (h.cliente_id !== c.cliente_id) throw new Error(`A hora "${nome}" é de outro cliente que não o da consultoria. Corrija o cliente na tela antes de ligar.`)
+        if (h.status_cobranca === 'faturado') throw new Error(`A hora "${nome}" já foi faturada: não dá para mexer.`)
+        if (!podeMexerNaHora({ autor_id: (h.criado_por as string | null) ?? null }, { id: quem.id, role: quem.role })) {
+          throw new Error(`A hora "${nome}" foi lançada por outra pessoa: só quem lançou, o gerente ou um sócio pode ligá-la.`)
+        }
+      }
+      const minutos = (h: Record<string, unknown>) => calculateEffectiveMinutes(h as never) ?? 0
+      const total = achadas.reduce((s, h) => s + minutos(h), 0)
+      const resumo = {
+        consultoria: c.titulo, quantidade: achadas.length, total_minutos: total, total_tempo: formatarTempo(total),
+        horas: achadas.map(h => ({ id: h.id, data: String(h.inicio_em).slice(0, 10), descricao: h.descricao_atividade, minutos: minutos(h) })),
+      }
+      if (args.confirmar !== true) return previa(resumo)
+
+      const { error: eUp } = await ctx.db.from('agenda_time_entries').update({ consultoria_id: id }).in('id', horaIds)
+      if (eUp) throw new Error(eUp.message)
+      await ctx.db.from('consultorias').update({ atualizado_em: new Date().toISOString() }).eq('id', id)
+      return { gravado: true, ...resumo }
+    },
+  },
+  {
+    name: 'preparar_anexo_consultoria',
+    description: 'Passo 1 de anexar um ARQUIVO (e-mail em .eml/.msg/PDF, resposta, documento) a uma consultoria que já existe. Cria o anexo como pendente e devolve um endereço de envio temporário (`envio`): com acesso a um terminal, rode o `comando_curl` devolvido, que manda o arquivo local direto ao armazenamento do PEDV (o texto do arquivo NÃO passa pela conversa). Depois chame confirmar_anexo_consultoria; só então o anexo aparece. Até 50 MB. Para e-mail em texto, prefira adicionar_registro_consultoria. Duas etapas: sem confirmar=true só mostra o resumo.',
+    inputSchema: { type: 'object', properties: {
+      consultoria_id: { type: 'string', description: 'Id da consultoria (de buscar_consultorias)' },
+      nome: { type: 'string', description: 'Nome do arquivo, com extensão (ex.: "e-mail do cliente.pdf")' },
+      tamanho: { type: 'number', description: 'Tamanho do arquivo em bytes' },
+      tipo: { type: 'string', description: 'Tipo MIME (ex.: application/pdf). Padrão: application/octet-stream' },
+      categoria: { type: 'string', enum: [...CATEGORIAS_ANEXO], description: 'email_recebido, resposta_enviada ou outro (padrão)' },
+      confirmar: CONFIRMAR,
+    }, required: ['consultoria_id', 'nome', 'tamanho'] },
+    async executar(args, ctx) {
+      const id = idValido(args.consultoria_id, 'consultoria')
+      exigirPapelQueLancaHoras(ctx)
+      const nome = texto(args.nome, 255)
+      if (!nome) throw new Error('Informe o nome do arquivo.')
+      const tamanho = Number(args.tamanho)
+      if (!Number.isFinite(tamanho) || tamanho <= 0) throw new Error('Arquivo vazio: informe o tamanho em bytes.')
+      if (tamanho > MAX_BYTES) throw new Error('O arquivo passa de 50 MB.')
+      const categoria = CATEGORIAS_ANEXO.find(c => c === args.categoria) ?? 'outro'
+      const tipo = texto(args.tipo, 150) ?? 'application/octet-stream'
+      const c = await acharConsultoria(ctx, id)
+      const resumo = { consultoria: c.titulo, arquivo: nome, tamanho_bytes: tamanho, tipo, categoria }
+      if (args.confirmar !== true) return previa(resumo)
+
+      const r = await solicitarAnexo(ctx.db, storageDe(ctx), quemE(ctx, true), id, { nome, tamanho, tipo, categoria })
+      if (!r.ok) throw new Error(r.erro)
+      const base = (process.env.NEXT_PUBLIC_SUPABASE_URL ?? '').replace(/\/$/, '')
+      const url = `${base}/storage/v1/object/upload/sign/${BUCKET_CONSULTORIAS}/${r.caminho.split('/').map(encodeURIComponent).join('/')}?token=${encodeURIComponent(r.token)}`
+      return {
+        gravado: true, anexo_id: r.anexoId, ...resumo, pendente_de_envio: true,
+        envio: {
+          metodo: 'PUT', url, cabecalhos: { 'Content-Type': tipo },
+          comando_curl: `curl -sS -X PUT -H "Content-Type: ${tipo}" --data-binary @"CAMINHO/DO/ARQUIVO" "${url}"`,
+        },
+        proximo_passo: 'Envie o arquivo para esse endereço (o endereço vale por tempo limitado) e então chame confirmar_anexo_consultoria com consultoria_id e anexo_id. Sem isso o anexo não aparece.',
+      }
+    },
+  },
+  {
+    name: 'confirmar_anexo_consultoria',
+    description: 'Passo 2 de anexar um arquivo: confere que o arquivo chegou ao armazenamento depois de preparar_anexo_consultoria e só então mostra o anexo na consultoria. Só quem preparou o anexo confirma. Se o arquivo não chegou, avisa e dá para enviar de novo e confirmar outra vez.',
+    inputSchema: { type: 'object', properties: {
+      consultoria_id: { type: 'string', description: 'Id da consultoria' },
+      anexo_id: { type: 'string', description: 'anexo_id devolvido por preparar_anexo_consultoria' },
+    }, required: ['consultoria_id', 'anexo_id'] },
+    async executar(args, ctx) {
+      const id = idValido(args.consultoria_id, 'consultoria')
+      const anexoId = idValido(args.anexo_id, 'anexo')
+      exigirPapelQueLancaHoras(ctx)
+      const r = await confirmarAnexo(ctx.db, storageDe(ctx), quemE(ctx, true), id, anexoId)
+      if (!r.ok) throw new Error(r.erro)
+      return { gravado: true, consultoria_id: id, anexo_id: anexoId, pronto: true }
+    },
+  },
 ]
+
+/** O armazenamento das consultorias, pelo mesmo cliente de serviço do conector. */
+function storageDe(ctx: Parameters<Ferramenta['executar']>[1]): Storage {
+  const db = ctx.db as unknown as { storage?: { from: (b: string) => Storage } }
+  if (!db.storage) throw new Error('Armazenamento indisponível neste conector.')
+  return db.storage.from(BUCKET_CONSULTORIAS)
+}
