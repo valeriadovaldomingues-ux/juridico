@@ -14,7 +14,8 @@ import type { Campanha } from '@/lib/marketing/tipos'
 const CANAL = { id: 'k1', nome: 'Meta Ads — Instagram e Facebook', tipo: 'meta_ads', paga: true, situacao: 'em_analise', responsavel_id: null, fonte_informacoes: null, observacoes: null, updated_at: '2026-12-15T00:00:00Z', atualizado_por: null }
 
 function props(sobre: Partial<MarketingProps> = {}): MarketingProps {
-  return { usuarioId: 'u1', canais: [CANAL], campanhas: [], investimentos: [], orcamentos: [], solicitacoes: [], respostas: [], config: [], historico: [], perfis: [], ...sobre }
+  return { usuarioId: 'u1', canais: [CANAL], campanhas: [], investimentos: [], orcamentos: [], solicitacoes: [], respostas: [], config: [], historico: [], perfis: [],
+    oportunidades: [], interacoes: [], passagens: [], clientes: [], cobrancasPagas: [], funilAtivo: true, ...sobre }
 }
 const html = (p: MarketingProps) => renderToStaticMarkup(createElement(MarketingPage, p))
 

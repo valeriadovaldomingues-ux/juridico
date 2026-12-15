@@ -1,4 +1,4 @@
-import { Hourglass, TriangleAlert, Lock } from 'lucide-react'
+import { Hourglass, TriangleAlert } from 'lucide-react'
 
 export function AvisoAguardandoAtivacao() {
   return (
@@ -21,17 +21,13 @@ export function AvisoErroCarregamento() {
   )
 }
 
-/** Tela do perfil comercial na Fase 1: o funil dele entra na Fase 2; aqui não há dado financeiro. */
-export function AreaComercial() {
+/** O funil (Fase 2) ainda não foi ativado no banco: o resto do módulo continua funcionando. */
+export function AvisoFunil() {
   return (
-    <div className="max-w-xl mx-auto mt-10 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] px-6 py-8 text-center">
-      <Lock size={20} className="mx-auto mb-3 text-[var(--color-copper)]" strokeWidth={1.5} />
-      <h1 className="font-brand text-[26px] font-semibold text-[var(--color-ink)]">Marketing & Inteligência Comercial</h1>
-      <p className="mt-3 text-[13px] leading-relaxed text-[var(--color-ink-2)]">
-        Seu acesso é à área comercial: funil de oportunidades, atendimentos, propostas e motivos de perda.
-        Essa área está em construção e será liberada na próxima etapa do módulo.
-      </p>
-      <p className="mt-3 text-[12px] text-[var(--color-ink-3)]">Enquanto isso, continue usando o Comercial normalmente.</p>
+    <div className="max-w-xl rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] px-6 py-6">
+      <Hourglass size={18} className="mb-2 text-[var(--color-copper)]" strokeWidth={1.5} />
+      <p className="text-[14px] font-semibold text-[var(--color-ink)]">Funil comercial aguardando ativação</p>
+      <p className="mt-1 text-[12.5px] text-[var(--color-ink-2)]">As tabelas do funil ainda não existem no banco de dados. Nada foi perdido; o restante do módulo funciona normalmente.</p>
     </div>
   )
 }

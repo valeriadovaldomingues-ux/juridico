@@ -17,6 +17,8 @@ export type Campanha = {
   nao_aplicavel: string[]; metricas_fonte: string | null
   metricas_atualizadas_em: string | null; metricas_atualizadas_por: string | null
   criativos: string | null; link_plataforma: string | null; observacoes: string | null
+  /** Checklist de conformidade conferido por uma pessoa (ver conformidade.ts). */
+  conformidade?: unknown
   updated_at: string
 }
 

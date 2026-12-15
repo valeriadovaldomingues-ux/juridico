@@ -16,6 +16,11 @@ export async function exigirSocio() {
   return apiGuard(['socio'])
 }
 
+/** Funil comercial (Fase 2): sócios e comercial. As rotas financeiras continuam só de sócio. */
+export async function exigirFunil() {
+  return apiGuard(['socio', 'comercial'])
+}
+
 export async function lerJson(req: NextRequest): Promise<unknown> {
   try { return await req.json() } catch { return null }
 }
