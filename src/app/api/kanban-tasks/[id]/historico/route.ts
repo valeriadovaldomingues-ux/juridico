@@ -20,15 +20,22 @@ export async function GET(
 
   const { data, error } = await supabase
     .from('kanban_historico')
-    .select(`
-      *,
-      usuario:profiles!usuario_id(id, nome, cor_kanban),
-      de_responsavel:profiles!de_responsavel_id(id, nome),
-      para_responsavel:profiles!para_responsavel_id(id, nome)
-    `)
+    .select('*')
     .eq('task_id', id)
     .order('created_at', { ascending: false })
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json(data ?? [])
+
+  // Os nomes vêm de perfis_equipe (função do banco aberta a toda a equipe). Ler a tabela de perfis direto só
+  // funciona para sócio e gerente: para os demais, o autor sumia e a tela escrevia "Sistema" em vez de quem mexeu.
+  const { data: equipe } = await supabase.rpc('perfis_equipe')
+  const perfis = new Map((equipe ?? []).map((p: { id: string; nome: string; cor_kanban: string | null }) => [p.id, p]))
+  const perfil = (pid: string | null) => (pid ? perfis.get(pid) ?? null : null)
+  const comNomes = (data ?? []).map(h => ({
+    ...h,
+    usuario: perfil(h.usuario_id),
+    de_responsavel: perfil(h.de_responsavel_id),
+    para_responsavel: perfil(h.para_responsavel_id),
+  }))
+  return NextResponse.json(comNomes)
 }
