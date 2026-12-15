@@ -46,4 +46,11 @@ describe('sobOPonteiro (onde o cartão foi solto)', () => {
     const r = sobOPonteiro(args([...colunas, ...cartoes], { x: 100, y: 100 }, ativo))
     expect(r).toEqual([])
   })
+
+  it('solto na faixa de destinos (fixa na tela), vale a faixa mesmo com um cartão ou coluna por trás dela', () => {
+    const faixa: Caixa[] = [{ id: '__list__civel::faixa', left: 300, top: 760, width: 140, height: 36 }]
+    const ativo = { id: 'c1', left: 280, top: 740, width: 237, height: 207 }
+    const r = sobOPonteiro(args([...colunas, ...cartoes, ...faixa], { x: 330, y: 775 }, ativo))
+    expect(ids(r)).toEqual(['__list__civel::faixa'])
+  })
 })

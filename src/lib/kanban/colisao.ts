@@ -7,6 +7,9 @@ import { pointerWithin, type CollisionDetection } from '@dnd-kit/core'
  */
 export const sobOPonteiro: CollisionDetection = args => {
   const alvos = pointerWithin(args)
+  // A faixa de destinos fica fixa na tela, por cima do quadro: se o ponteiro está nela, é ela o destino.
+  const faixa = alvos.filter(a => String(a.id).endsWith('::faixa'))
+  if (faixa.length) return faixa
   const cartoes = alvos.filter(a => !String(a.id).includes('::'))
   return cartoes.length ? cartoes : alvos
 }
