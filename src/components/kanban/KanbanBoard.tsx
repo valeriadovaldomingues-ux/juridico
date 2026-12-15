@@ -31,6 +31,7 @@ import { entraNoQuadroEscritorio } from '@/lib/kanban/quadro'
 import { destinosDeMover, planejarMoverVarios } from '@/lib/kanban/mover-varios'
 import { colunaDoDestino, listasParaNovoCartao, mudancaAoMover } from '@/lib/kanban/destino-cartao'
 import PersonalBoard from './PersonalBoard'
+import FaixaDeDestinos from './FaixaDeDestinos'
 import QuadroColuna from './QuadroColuna'
 import KanbanCard from './KanbanCard'
 import SeletorOrdenacao from './SeletorOrdenacao'
@@ -895,6 +896,8 @@ export default function KanbanBoard({ view }: { view: 'personal' | 'office' }) {
             )}
           </div>
         )}
+
+        <FaixaDeDestinos visivel={!!activeTask} destinos={destinos} />
 
         <DragOverlay>
           {activeTask && (
