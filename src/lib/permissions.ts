@@ -3,6 +3,7 @@ import { KANBAN_ONLY_MODE } from '@/lib/kanban-only-mode'
 import { PORTAL_PAPEIS_GESTAO } from '@/lib/portal-cliente/constantes'
 import { usuarioLiberadoDoModoRestrito, rotaBloqueadaParaUsuario, rotaLiberadaParaUsuario, acessoDoUsuario } from '@/lib/auth/acesso-por-usuario'
 import { CRM_SOCIOS_PAPEIS, CRM_SOCIOS_ROTA } from '@/lib/crm-socios/constants'
+import { MARKETING_PAPEIS, MARKETING_ROTA } from '@/lib/marketing/acesso'
 
 export { KANBAN_ONLY_MODE }
 
@@ -282,6 +283,7 @@ export const ALLOWED_ROUTES: Record<UserRole, string[]> = {
     '/kanban',
     '/consultorias',
     '/comercial',
+    '/marketing',
     '/ferramentas-pdf',
     '/tv/painel-diario',
   ],
@@ -359,6 +361,7 @@ export const ALLOWED_ROUTES: Record<UserRole, string[]> = {
     '/ferramentas-pdf',
     '/comercial',
     '/crm-socios',
+    '/marketing',
     '/relatorios',
     '/importar',
     '/automacoes',
@@ -409,6 +412,9 @@ export const RESTRICTED_ROUTES: Array<{ prefix: string; roles: UserRole[] }> = [
 
   // ── CRM Cris e Val (só sócios — constante única em lib/crm-socios/constants.ts) ─
   { prefix: CRM_SOCIOS_ROTA,          roles: [...CRM_SOCIOS_PAPEIS] },
+
+  // ── Marketing & Inteligência Comercial (só sócios e comercial — fonte única em lib/marketing/acesso.ts) ─
+  { prefix: MARKETING_ROTA,           roles: [...MARKETING_PAPEIS] },
 
   // ── Monitoramento (advogado, gerente, sócio) ──────────────────────────────────
   { prefix: '/monitoramento',         roles: ['advogado', 'gerente', 'socio'] },

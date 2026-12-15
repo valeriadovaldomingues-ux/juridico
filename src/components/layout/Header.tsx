@@ -27,6 +27,7 @@ const routeLabels: Record<string, string> = {
   '/monitoramento/clientes': 'Clientes monitorados',
   '/comercial':              'Comercial',
   '/crm-socios':             'CRM Cris e Val',
+  '/marketing':              'Marketing & Inteligência Comercial',
   '/ferramentas-pdf':        'Ferramentas PDF',
 }
 

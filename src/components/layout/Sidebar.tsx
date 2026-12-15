@@ -7,7 +7,7 @@ import {
   DollarSign, FileText, Bot, Settings, BarChart2, Banknote,
   Upload, Columns, Newspaper, Radar, UserCog, Handshake, ArrowLeftRight, Zap,
   Mail, Scissors, Tv2, X, Stamp, NotebookPen, MessagesSquare, Clock3, ShieldCheck,
-  Briefcase, KeyRound,
+  Briefcase, KeyRound, TrendingUp,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import Logo from '@/components/ui/Logo'
@@ -40,6 +40,7 @@ const ALL_NAV_GROUPS: NavGroup[] = [
       { href: '/publicacoes', label: 'Publicações', icon: Newspaper  },
       { href: '/comercial',   label: 'Comercial',   icon: Handshake  },
       { href: '/crm-socios',  label: 'CRM Cris e Val', icon: Briefcase },
+      { href: '/marketing',   label: 'Marketing',   icon: TrendingUp },
       { href: '/financeiro',  label: 'Financeiro',  icon: DollarSign },
       { href: '/financeiro/cobrancas', label: 'Boletos', icon: Banknote },
       { href: '/documentos',  label: 'Documentos',  icon: FileText   },
