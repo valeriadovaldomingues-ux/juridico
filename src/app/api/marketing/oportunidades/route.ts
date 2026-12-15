@@ -8,7 +8,7 @@ import { lerOportunidade } from '@/lib/marketing/funil'
 export async function POST(req: NextRequest) {
   const auth = await exigirFunil()
   if (auth instanceof NextResponse) return auth
-  const lido = lerOportunidade(await lerJson(req), 'criar')
+  const lido = lerOportunidade(await lerJson(req), 'criar', auth.role)
   if (!lido.ok) return NextResponse.json({ error: lido.erro }, { status: 400 })
 
   const supabase = await createClient()

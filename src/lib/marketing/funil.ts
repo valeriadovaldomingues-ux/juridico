@@ -135,7 +135,11 @@ const CAMPOS_VALOR = [
   ['valor_estimado', 'O valor estimado'], ['valor_proposta', 'O valor da proposta'], ['valor_contratado', 'O valor contratado'],
 ] as const
 
-export function lerOportunidade(corpo: unknown, modo: 'criar' | 'editar'): Resultado<Record<string, unknown>> {
+// cliente_id/contrato_id alimentam o "recebido" (financeiro): só o sócio, que enxerga o financeiro, vincula.
+// Sem papel informado, vale a regra mais restrita.
+const CAMPOS_FINANCEIROS = ['cliente_id', 'contrato_id']
+
+export function lerOportunidade(corpo: unknown, modo: 'criar' | 'editar', papel: string = 'comercial'): Resultado<Record<string, unknown>> {
   if (!ehObjeto(corpo)) return erro('Corpo da requisição inválido.')
   const d: Record<string, unknown> = {}
 
@@ -152,6 +156,7 @@ export function lerOportunidade(corpo: unknown, modo: 'criar' | 'editar'): Resul
   }
   for (const campo of CAMPOS_ID) {
     if (!(campo in corpo)) continue
+    if (papel !== 'socio' && CAMPOS_FINANCEIROS.includes(campo)) return erro('Só os sócios podem vincular a oportunidade a um cliente ou contrato.')
     const v = corpo[campo]
     if (v !== null && !ehUUID(v)) return erro(`Vínculo inválido: ${campo}.`)
     d[campo] = v

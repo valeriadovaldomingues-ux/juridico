@@ -38,6 +38,15 @@ describe('lerOportunidade (validação, mesma regra do banco)', () => {
     expect(lerOportunidade({ nome: '  ' }, 'criar').ok).toBe(false)
     expect(lerOportunidade({ nome: 'Maria' }, 'criar').ok).toBe(true)
   })
+  it('comercial não vincula cliente nem contrato (só o sócio, que enxerga o financeiro)', () => {
+    for (const campo of ['cliente_id', 'contrato_id']) {
+      const corpo = { nome: 'x', [campo]: '11111111-1111-4111-8111-111111111111' }
+      expect(lerOportunidade(corpo, 'criar', 'comercial').ok).toBe(false)
+      expect(lerOportunidade(corpo, 'criar', 'socio').ok).toBe(true)
+    }
+    expect(lerOportunidade({ nome: 'x', cliente_id: null }, 'criar', 'comercial').ok).toBe(false)
+    expect(lerOportunidade({ nome: 'x', canal_id: '11111111-1111-4111-8111-111111111111' }, 'criar', 'comercial').ok).toBe(true)
+  })
   it('rejeita etapa fora da lista', () => {
     expect(lerOportunidade({ nome: 'x', etapa: 'inventada' }, 'criar').ok).toBe(false)
   })

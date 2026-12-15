@@ -11,7 +11,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   if (auth instanceof NextResponse) return auth
   const { id } = await params
   if (!ehUUID(id)) return NextResponse.json({ error: 'Oportunidade inválida.' }, { status: 400 })
-  const lido = lerOportunidade(await lerJson(req), 'editar')
+  const lido = lerOportunidade(await lerJson(req), 'editar', auth.role)
   if (!lido.ok) return NextResponse.json({ error: lido.erro }, { status: 400 })
   if (Object.keys(lido.dados).length === 0) return NextResponse.json({ error: 'Nada para atualizar.' }, { status: 400 })
 
