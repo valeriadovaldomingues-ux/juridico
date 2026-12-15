@@ -184,6 +184,9 @@ async function trabalhoDosProcessos(supabase: SupabaseClient, ids: string[]): Pr
   return mapa
 }
 
+/** Processo arquivado ou baixado (encerrado) não entra no relatório: ele só traz o que está em andamento (ativo ou suspenso). */
+const STATUS_FORA_DO_RELATORIO = ['arquivado', 'encerrado']
+
 /** Dados do processo, partes e andamentos de cada processo (comum aos relatórios por pessoa e por empresa). */
 async function montarProcessosRel(supabase: SupabaseClient, ids: string[], qualificacaoPorProcesso: Map<string, string | null>): Promise<ProcessoRel[]> {
   if (ids.length === 0) return []
@@ -214,7 +217,7 @@ async function montarProcessosRel(supabase: SupabaseClient, ids: string[], quali
     andamentosPor.set(a.processo_id, lista)
   }
 
-  const saida: ProcessoRel[] = processos.map(p => {
+  const saida: ProcessoRel[] = processos.filter(p => !STATUS_FORA_DO_RELATORIO.includes(p.status as string)).map(p => {
     const id = p.id as string
     const todas = partesPor.get(id) ?? []
     const contrarios = todas.filter(x => x.tipo === 'Réu' || x.tipo === 'Autor' || x.tipo === 'Terceiro').map(x => x.nome)

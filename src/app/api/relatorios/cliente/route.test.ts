@@ -156,3 +156,20 @@ describe('GET /api/relatorios/cliente: consultorias da área Consultorias', () =
     expect(porId).toEqual({ k1: false, k2: true })
   })
 })
+
+describe('GET /api/relatorios/cliente: processos arquivados e baixados', () => {
+  const doProcesso = (passo: string, valor?: string) =>
+    filtros.filter(f => f.tabela === 'processos' && f.passo === passo && f.args[0] === 'status' && (valor === undefined || f.args[1] === valor))
+
+  it('sem escolher a situação, deixa de fora o arquivado e o baixado (encerrado)', async () => {
+    await GET(pedido())
+    expect(doProcesso('neq', 'arquivado')).toHaveLength(1)
+    expect(doProcesso('neq', 'encerrado')).toHaveLength(1)
+  })
+
+  it('se a pessoa escolher a situação de propósito, vale a escolha', async () => {
+    await GET(pedido('&status=arquivado'))
+    expect(doProcesso('eq', 'arquivado')).toHaveLength(1)
+    expect(doProcesso('neq')).toHaveLength(0)
+  })
+})

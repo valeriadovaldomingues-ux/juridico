@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { bancoFalso } from '@/lib/kanban/testing/banco'
 import { PDFDocument } from 'pdf-lib'
-import { montarRelatorioSinteticoDaEmpresa, type RelatorioSintetico } from './dados'
+import { montarRelatorioSintetico, montarRelatorioSinteticoDaEmpresa, type RelatorioSintetico } from './dados'
 import { gerarRelatorioSinteticoPdf, linhaDeTrabalho } from './pdf'
 
 const ACME = '11111111-1111-4111-8111-111111111111'
@@ -18,6 +18,8 @@ function banco() {
       { id: 'p1', cliente_id: ACME, numero_processo: '5000001-11.2024.8.13.0024', titulo: 'AÇÃO DE COBRANÇA', area_direito: 'civil', status: 'ativo', advogado_caso_id: 'u1', observacoes: null },
       { id: 'p2', cliente_id: ACME, numero_processo: '5000002-22.2023.8.13.0024', titulo: 'EXECUÇÃO', area_direito: 'civil', status: 'arquivado', advogado_caso_id: null, observacoes: null },
       { id: 'p3', cliente_id: OUTRA, numero_processo: '5000003-33.2022.8.13.0024', titulo: 'TRABALHISTA', area_direito: 'trabalhista', status: 'ativo', advogado_caso_id: null, observacoes: null },
+      { id: 'p4', cliente_id: ACME, numero_processo: '5000004-44.2021.8.13.0024', titulo: 'AÇÃO BAIXADA', area_direito: 'civil', status: 'encerrado', advogado_caso_id: null, observacoes: null },
+      { id: 'p5', cliente_id: ACME, numero_processo: '5000005-55.2025.8.13.0024', titulo: 'AÇÃO SUSPENSA', area_direito: 'civil', status: 'suspenso', advogado_caso_id: null, observacoes: null },
     ],
     partes_processo: [
       { processo_id: 'p1', pessoa_nome: 'FULANO DE TAL', tipo_parte: 'reu', observacoes: null },
@@ -59,13 +61,40 @@ describe('relatório sintético por empresa (cliente)', () => {
   it('traz só os processos da empresa escolhida, com partes e andamentos', async () => {
     const r = await montarRelatorioSinteticoDaEmpresa(banco(), ACME, new Date('2026-12-11T12:00:00Z'))
     expect(r?.pessoa).toBe('ACME INDÚSTRIA LTDA')
-    expect(r?.processos.map(p => p.id)).toEqual(['p1', 'p2']) // ativo primeiro
+    expect(r?.processos.map(p => p.id)).toEqual(['p1', 'p5']) // ativo primeiro; arquivado e baixado (encerrado) ficam de fora
     const p1 = r!.processos[0]
     expect(p1.partes.map(x => x.nome)).toEqual(['FULANO DE TAL'])
     expect(p1.andamentos.map(a => a.descricao)).toEqual(['Sentença de procedência.'])
     expect(p1.advogado).toBe('Cristiano Pessoa')
     expect(p1.qualificacaoDaPessoa).toBeNull()
     expect(JSON.stringify(r)).not.toMatch(/BELTRANO|outro cliente/i)
+  })
+
+  it('processo arquivado ou baixado (encerrado) nunca entra no relatório; suspenso continua', async () => {
+    const r = await montarRelatorioSinteticoDaEmpresa(banco(), ACME)
+    const ids = r!.processos.map(p => p.id)
+    expect(ids).not.toContain('p2') // arquivado
+    expect(ids).not.toContain('p4') // encerrado (baixado)
+    expect(ids).toContain('p5')     // suspenso segue em andamento
+    expect(JSON.stringify(r)).not.toMatch(/5000002-22|5000004-44|AÇÃO BAIXADA/)
+  })
+
+  it('relatório por pessoa também deixa de fora o arquivado e o baixado', async () => {
+    const db = bancoFalso({
+      pessoas: [{ id: 'pe1', nome: 'FULANO DE TAL' }],
+      partes_processo: [
+        { processo_id: 'p1', pessoa_id: 'pe1', pessoa_nome: 'FULANO DE TAL', tipo_parte: 'autor', observacoes: null },
+        { processo_id: 'p2', pessoa_id: 'pe1', pessoa_nome: 'FULANO DE TAL', tipo_parte: 'autor', observacoes: null },
+        { processo_id: 'p4', pessoa_id: 'pe1', pessoa_nome: 'FULANO DE TAL', tipo_parte: 'autor', observacoes: null },
+      ],
+      processos: [
+        { id: 'p1', numero_processo: '1', titulo: 'ATIVO', area_direito: 'civil', status: 'ativo', observacoes: null },
+        { id: 'p2', numero_processo: '2', titulo: 'ARQUIVADO', area_direito: 'civil', status: 'arquivado', observacoes: null },
+        { id: 'p4', numero_processo: '4', titulo: 'BAIXADO', area_direito: 'civil', status: 'encerrado', observacoes: null },
+      ],
+    }).db as unknown as SupabaseClient
+    const r = await montarRelatorioSintetico(db, 'pe1')
+    expect(r?.processos.map(p => p.id)).toEqual(['p1'])
   })
 
   it('empresa sem processos gera relatório vazio', async () => {
@@ -126,7 +155,7 @@ describe('relatório da empresa: o que está sendo feito em cada processo', () =
     expect(p1.trabalho?.emAberto[2]).toMatchObject({ tipo: 'Tarefa', data: null, responsavel: 'Débora Brito' })
     expect(p1.trabalho?.concluidos.map(t => t.titulo)).toEqual(['Cartão concluído', 'Tarefa concluída'])
     expect(JSON.stringify(r)).not.toMatch(/Tarefa cancelada|Cartão arquivado|Tarefa de outro cliente|Cartão repetido/)
-    expect(r!.processos.find(p => p.id === 'p2')!.trabalho).toEqual({ emAberto: [], concluidos: [] })
+    expect(r!.processos.find(p => p.id === 'p5')!.trabalho).toEqual({ emAberto: [], concluidos: [] })
   })
 
   it('o último andamento é o mais recente', async () => {
