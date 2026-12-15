@@ -49,6 +49,8 @@ import * as solicitacoes from './solicitacoes/route'
 import * as solicitacao from './solicitacoes/[id]/route'
 import * as respostas from './solicitacoes/[id]/respostas/route'
 import * as config from './config/route'
+import * as importar from './importar/route'
+import * as conformidade from './campanhas/[id]/conformidade/route'
 
 const ID = '11111111-1111-4111-8111-111111111111'
 const ctx = { params: Promise.resolve({ id: ID }) }
@@ -70,6 +72,8 @@ const CHAMADAS: Chamada[] = [
   ['PATCH solicitacoes/:id',   () => solicitacao.PATCH(req('PATCH'), ctx)],
   ['POST solicitacoes/:id/respostas', () => respostas.POST(req('POST'), ctx)],
   ['PATCH config',             () => config.PATCH(req('PATCH'))],
+  ['POST importar',            () => importar.POST(req('POST'))],
+  ['PATCH campanhas/:id/conformidade', () => conformidade.PATCH(req('PATCH'), ctx)],
 ]
 
 beforeEach(() => {

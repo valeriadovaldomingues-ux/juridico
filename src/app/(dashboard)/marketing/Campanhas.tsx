@@ -8,6 +8,7 @@ import { investimentoDaCampanha } from '@/lib/marketing/painel'
 import { formatarBRL, formatarDataHora, formatarDataISO, lerInteiro, lerValorBR, ROTULO_STATUS_CAMPANHA } from '@/lib/marketing/formato'
 import { jsonInit, requisitar } from '@/lib/marketing/cliente-http'
 import { STATUS_CAMPANHA } from '@/lib/marketing/validacao'
+import { CHECKLIST, situacaoConformidade } from '@/lib/marketing/conformidade'
 import { BOTAO_PRIMARIO, BOTAO_SECUNDARIO, CARTAO, INPUT_CLASSE, ROTULO_CLASSE } from './visual'
 import type { MarketingProps } from './MarketingPage'
 
@@ -201,6 +202,7 @@ function CampanhaModal({ campanha, canais, perfis, nomeCanal, investimentos, onF
             <button className={BOTAO_PRIMARIO} onClick={salvar} disabled={ocupado}>{ocupado ? 'Salvando…' : 'Salvar'}</button>
           </div>
 
+          {campanha && <Conformidade campanha={campanha} perfis={perfis} onAtualizar={onAtualizar} />}
           {campanha && <Gastos campanha={campanha} investimentos={investimentos} nomeCanal={nomeCanal} onAtualizar={onAtualizar} />}
         </div>
       </div>
@@ -258,6 +260,43 @@ function Gastos({ campanha, investimentos, nomeCanal, onAtualizar }: { campanha:
         <div className="col-span-2 md:col-span-1"><label className={ROTULO_CLASSE}>Descrição</label><input className={INPUT_CLASSE} value={descricao} onChange={e => setDescricao(e.target.value)} /></div>
         <button className={BOTAO_PRIMARIO} onClick={registrar} disabled={ocupado}>Registrar gasto</button>
       </div>
+      {erro && <p role="alert" className="mt-2 rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-[12.5px] text-red-700">{erro}</p>}
+    </div>
+  )
+}
+
+function Conformidade({ campanha, perfis, onAtualizar }: { campanha: Campanha; perfis: MarketingProps['perfis']; onAtualizar: () => void }) {
+  const situacao = situacaoConformidade(campanha.conformidade)
+  const itens = ((campanha.conformidade as { itens?: Record<string, boolean> } | null | undefined)?.itens) ?? {}
+  const [erro, setErro] = useState<string | null>(null)
+  const quem = perfis.find(p => p.id === situacao.revisadoPor)?.nome
+
+  async function alternar(id: string, marcado: boolean) {
+    setErro(null)
+    try { await requisitar(`/api/marketing/campanhas/${campanha.id}/conformidade`, jsonInit('PATCH', { itens: { [id]: marcado } })); onAtualizar() }
+    catch (e) { setErro(e instanceof Error ? e.message : 'Não foi possível salvar.') }
+  }
+
+  return (
+    <div className="border-t border-[var(--color-border)] pt-4">
+      <p className="text-[12px] font-semibold text-[var(--color-ink)]">
+        Conformidade (OAB, plataforma e LGPD) — {situacao.marcados} de {situacao.total} conferidos
+        {situacao.estado === 'aprovada' ? ' · checklist completo' : ''}
+      </p>
+      <p className="mb-2 text-[11.5px] text-[var(--color-ink-3)]">
+        Conferência feita por uma pessoa: o sistema só registra quem marcou e quando, e não aprova nada sozinho. É um roteiro de apoio, não parecer jurídico — confira o Provimento 205/2021 do CFOAB e as políticas da plataforma.
+        {situacao.revisadoEm ? ` Última conferência: ${quem ?? 'usuário'}, ${formatarDataHora(situacao.revisadoEm)}.` : ''}
+      </p>
+      <ul className="flex flex-col gap-1.5">
+        {CHECKLIST.map(i => (
+          <li key={i.id}>
+            <label className="flex items-start gap-2 text-[12.5px]">
+              <input type="checkbox" className="mt-0.5" checked={itens[i.id] === true} onChange={e => void alternar(i.id, e.target.checked)} />
+              <span>{i.texto}</span>
+            </label>
+          </li>
+        ))}
+      </ul>
       {erro && <p role="alert" className="mt-2 rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-[12.5px] text-red-700">{erro}</p>}
     </div>
   )

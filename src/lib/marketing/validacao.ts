@@ -215,6 +215,8 @@ export function lerStatusSolicitacao(corpo: unknown): Resultado<{ status: (typeo
 const LIMITES_CONFIG: Record<string, { min: number; max: number }> = {
   dias_sem_atualizacao: { min: 1, max: 90 },
   orcamento_alerta_percentual: { min: 1, max: 100 },
+  dias_lead_sem_contato: { min: 1, max: 90 },
+  dias_proposta_sem_retorno: { min: 1, max: 90 },
 }
 
 export function lerConfig(corpo: unknown): Resultado<{ chave: string; valor: number }> {

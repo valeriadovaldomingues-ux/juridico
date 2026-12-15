@@ -9,10 +9,18 @@ import {
 } from '@/lib/marketing/painel'
 import { formatarBRL, formatarDataHora, formatarNumero, mesAtual } from '@/lib/marketing/formato'
 import { CARTAO } from './visual'
+import { AvisoFunil } from './Avisos'
 import Campanhas from './Campanhas'
 import CanaisOrcamento from './CanaisOrcamento'
 import Solicitacoes from './Solicitacoes'
 import Auditoria from './Auditoria'
+import Funil, { type OpcaoSimples } from './Funil'
+import AnaliseFunil from './AnaliseFunil'
+import Simulador from './Simulador'
+import Analista from './Analista'
+import Integracoes from './Integracoes'
+import { alertasDeConformidade } from '@/lib/marketing/conformidade'
+import type { CobrancaPaga, Interacao, Oportunidade, Passagem } from '@/lib/marketing/funil'
 
 export interface MarketingProps {
   usuarioId: string
@@ -25,15 +33,27 @@ export interface MarketingProps {
   config: ConfigMarketing[]
   historico: Historico[]
   perfis: PerfilMarketing[]
+  oportunidades: Oportunidade[]
+  interacoes: Interacao[]
+  passagens: Passagem[]
+  clientes: OpcaoSimples[]
+  cobrancasPagas: CobrancaPaga[]
+  /** false enquanto as tabelas do funil (Fase 2) não existem no banco. */
+  funilAtivo: boolean
 }
 
-type Aba = 'painel' | 'campanhas' | 'canais' | 'solicitacoes' | 'auditoria'
+type Aba = 'painel' | 'funil' | 'analise' | 'campanhas' | 'canais' | 'simulador' | 'analista' | 'solicitacoes' | 'integracoes' | 'auditoria'
 
 const ABAS: Array<{ id: Aba; rotulo: string }> = [
   { id: 'painel', rotulo: 'Painel' },
+  { id: 'funil', rotulo: 'Funil comercial' },
+  { id: 'analise', rotulo: 'Perdas e áreas' },
   { id: 'campanhas', rotulo: 'Campanhas' },
   { id: 'canais', rotulo: 'Canais e orçamento' },
+  { id: 'simulador', rotulo: 'Simulador' },
+  { id: 'analista', rotulo: 'Analista' },
   { id: 'solicitacoes', rotulo: 'Solicitações' },
+  { id: 'integracoes', rotulo: 'Integrações e relatórios' },
   { id: 'auditoria', rotulo: 'Histórico e auditoria' },
 ]
 
@@ -75,7 +95,7 @@ function Pareado({ rotulo, dado, formatar, ajuda }: { rotulo: string; dado: Indi
 }
 
 export default function MarketingPage(props: MarketingProps) {
-  const { canais, campanhas, investimentos, orcamentos, solicitacoes, config } = props
+  const { canais, campanhas, investimentos, orcamentos, solicitacoes, config, oportunidades, interacoes, passagens, clientes, cobrancasPagas, perfis, funilAtivo } = props
   const [aba, setAba] = useState<Aba>('painel')
   const [canalId, setCanalId] = useState('')
   const [servico, setServico] = useState('')
@@ -102,7 +122,11 @@ export default function MarketingPage(props: MarketingProps) {
   const orc = situacaoOrcamento(aprovadoMes, gastoDoMes, alertaPct)
 
   const porStatus = (s: string) => filtradas.filter(c => c.status === s).length
-  const alertas = useMemo(() => alertasDeCampanhas(campanhas.map(comoPainel), investimentos, { dias_sem_atualizacao: limiteDias }, hoje), [campanhas, investimentos, limiteDias, hoje])
+  const alertas = useMemo(() => [
+    ...alertasDeCampanhas(campanhas.map(comoPainel), investimentos, { dias_sem_atualizacao: limiteDias }, hoje),
+    ...alertasDeConformidade(campanhas).map(a => ({ ...a, tipo: 'conformidade' as const })),
+  ], [campanhas, investimentos, limiteDias, hoje])
+  const limitesFunil = { dias_lead_sem_contato: configDe(config, 'dias_lead_sem_contato', 3), dias_proposta_sem_retorno: configDe(config, 'dias_proposta_sem_retorno', 7) }
   const nomeCanal = (id: string) => canais.find(c => c.id === id)?.nome ?? '—'
 
   const abertas = solicitacoes.filter(s => s.status !== 'respondida' && s.status !== 'concluida')
@@ -162,7 +186,7 @@ export default function MarketingPage(props: MarketingProps) {
               <option value="">Todos os serviços</option>
               {servicos.map(s => <option key={s} value={s}>{s}</option>)}
             </select>
-            <span className="text-[11.5px] text-[var(--color-ink-3)]">Filtros por período, responsável e situação do lead chegam com o funil comercial (próxima etapa).</span>
+            <span className="text-[11.5px] text-[var(--color-ink-3)]">Filtro por período ainda não existe: os números somam todo o histórico informado.</span>
           </div>
 
           {campanhas.length === 0 && (
@@ -282,12 +306,25 @@ export default function MarketingPage(props: MarketingProps) {
             <p className="text-[11.5px] leading-relaxed text-[var(--color-ink-3)]">
               Como ler: <strong>“Não informado”</strong> significa que ninguém registrou o dado; <strong>zero</strong> só aparece quando alguém registrou zero.
               Taxas e custos usam apenas campanhas com as duas pontas informadas e mostram a base (“x de y campanhas”) e o denominador.
-              Honorários contratados e recebidos virão da integração com clientes e financeiro, na próxima etapa.
+              Honorários contratados vêm do funil comercial; os recebidos vêm das cobranças pagas do cliente vinculado.
             </p>
           </div>
         </div>
       )}
 
+      {(aba === 'funil' || aba === 'analise') && !funilAtivo && <AvisoFunil />}
+      {aba === 'funil' && funilAtivo && (
+        <Funil
+          oportunidades={oportunidades} interacoes={interacoes}
+          campanhas={campanhas.map(c => ({ id: c.id, nome: c.nome, canal_id: c.canal_id }))}
+          canais={canais.map(c => ({ id: c.id, nome: c.nome }))} perfis={perfis}
+          clientes={clientes} cobrancasPagas={cobrancasPagas} limites={limitesFunil} hoje={hoje}
+        />
+      )}
+      {aba === 'analise' && funilAtivo && <AnaliseFunil oportunidades={oportunidades} passagens={passagens} cobrancasPagas={cobrancasPagas} />}
+      {aba === 'simulador' && <Simulador canais={canais} campanhas={campanhas} investimentos={investimentos} />}
+      {aba === 'analista' && <Analista campanhas={campanhas.map(comoPainel)} investimentos={investimentos} oportunidades={oportunidades} hoje={hoje} />}
+      {aba === 'integracoes' && <Integracoes canais={canais} campanhas={campanhas} investimentos={investimentos} />}
       {aba === 'campanhas' && <Campanhas {...props} nomeCanal={nomeCanal} hoje={hoje} />}
       {aba === 'canais' && <CanaisOrcamento {...props} mes={mes} />}
       {aba === 'solicitacoes' && <Solicitacoes {...props} hoje={hoje} />}
