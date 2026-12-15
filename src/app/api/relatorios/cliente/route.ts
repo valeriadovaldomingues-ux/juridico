@@ -158,7 +158,9 @@ export async function GET(req: NextRequest) {
     .eq('cliente_id', cliente_id)
     .order('created_at', { ascending: false })
 
+  // Sem escolher a situação, o relatório só traz o que está em andamento: arquivado e baixado (encerrado) ficam de fora.
   if (statusFiltro)   processosQuery = processosQuery.eq('status', statusFiltro)
+  else                processosQuery = processosQuery.neq('status', 'arquivado').neq('status', 'encerrado')
   if (areaFiltro)     processosQuery = processosQuery.eq('area_direito', areaFiltro)
   if (respFiltro)     processosQuery = processosQuery.eq('advogado_responsavel_id', respFiltro)
   if (dataCorte)      processosQuery = processosQuery.gte('created_at', dataCorte)
