@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils'
 import type { KanbanTask, KanbanStatus } from '@/types/kanban'
 import { PRIORIDADE_CFG, STATUS_ORDER, STATUS_LABELS } from '@/types/kanban'
 import { getTaskSLABadge } from '@/lib/kanban-sla'
+import { confirmarExclusao } from '@/lib/kanban/confirmar-exclusao'
 import EtiquetaChip from './EtiquetaChip'
 
 function todayISO() { return new Date().toISOString().slice(0, 10) }
@@ -263,7 +264,11 @@ export default function KanbanCard({ task, userColor, showResponsavel, onEdit, o
               </button>
             )}
             <button
-              onClick={() => onDelete(task.id)}
+              title="Excluir (apaga de vez, não dá para desfazer)"
+              aria-label="Excluir card"
+              onClick={() => {
+                if (confirmarExclusao(task.titulo ?? '', typeof window === 'undefined' ? undefined : window.confirm.bind(window))) onDelete(task.id)
+              }}
               className="w-6 h-6 flex items-center justify-center rounded-lg hover:bg-red-50 text-[#9ca3af] hover:text-red-500 transition-colors"
             >
               <Trash2 size={11} />
