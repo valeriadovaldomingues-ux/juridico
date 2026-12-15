@@ -7,6 +7,7 @@ import { KANBAN_ONLY_MODE } from '@/lib/kanban-only-mode'
 import { DESPESAS_EXTRA_USER_IDS } from '@/lib/auth/despesas-acesso'
 import { usuarioLiberadoDoModoRestrito, rotaBloqueadaParaUsuario, rotaLiberadaParaUsuario } from '@/lib/auth/acesso-por-usuario'
 import { CRM_SOCIOS_PAPEIS, CRM_SOCIOS_ROTA } from '@/lib/crm-socios/constants'
+import { MARKETING_PAPEIS, MARKETING_ROTA } from '@/lib/marketing/acesso'
 
 // ── Service client para leitura de profiles no middleware ─────────────────────
 //
@@ -56,6 +57,7 @@ const RESTRICTED: Array<{ prefix: string; roles: string[] }> = [
   { prefix: '/relatorios',             roles: ['gerente', 'socio'] },
   { prefix: '/comercial',              roles: ['comercial', 'administrativo', 'socio'] },
   { prefix: CRM_SOCIOS_ROTA,           roles: [...CRM_SOCIOS_PAPEIS] }, // CRM Cris e Val
+  { prefix: MARKETING_ROTA,            roles: [...MARKETING_PAPEIS] },  // Marketing & Inteligência Comercial
   { prefix: '/monitoramento',          roles: ['advogado', 'gerente', 'socio'] },
   { prefix: '/importar',               roles: ['administrativo', 'gerente', 'socio'] },
   { prefix: '/ia-juridica',            roles: ['advogado', 'gerente', 'socio'] },
@@ -69,6 +71,7 @@ const INTERNAL_PREFIXES = [
   '/importar', '/automacoes', '/monitoramento', '/ia-juridica',
   '/integracoes', '/configuracoes', '/tv',
   CRM_SOCIOS_ROTA,
+  MARKETING_ROTA,
 ]
 
 // Isenção por ROTA do modo restrito (diferente da isenção por papel logo
