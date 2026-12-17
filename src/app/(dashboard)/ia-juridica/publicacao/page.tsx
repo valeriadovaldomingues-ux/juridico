@@ -1,3 +1,4 @@
+import { STATUS_EM_ANDAMENTO } from '@/lib/processo-status'
 import { createClient } from '@/lib/supabase/server'
 import { requireRole } from '@/lib/auth/guards'
 import PublicacaoIA from './PublicacaoIA'
@@ -15,7 +16,7 @@ export default async function PublicacaoPage() {
     supabase
       .from('processos')
       .select('id, numero_processo, titulo')
-      .in('status', ['ativo', 'suspenso'])
+      .in('status', [...STATUS_EM_ANDAMENTO])
       .order('titulo'),
   ])
 

@@ -1,3 +1,4 @@
+import { STATUS_PROCESSO, statusProcessoValido, validarSubstabelecimento, dataSubstabelecimentoParaGravar } from '@/lib/processo-status'
 import { erroConsultoriaComoProcesso } from './consultoria'
 import type { Ferramenta } from './ferramentas'
 import { KANBAN_ESCRITA } from './ferramentas-kanban'
@@ -538,9 +539,11 @@ export const FERRAMENTAS_ESCRITA: Ferramenta[] = [
     description: 'Atualiza dados de um processo (só os campos informados): título, número, área, status, fase, tribunal, vara, comarca, classe, assunto, valor da causa, distribuição, observações. Duas etapas: sem confirmar=true mostra o antes e o depois.',
     inputSchema: { type: 'object', properties: {
       id: { type: 'string', description: 'Id do processo' }, titulo: { type: 'string' }, numero_processo: { type: 'string' },
-      area_direito: { type: 'string', enum: [...AREAS] }, status: { type: 'string', enum: ['ativo', 'suspenso', 'arquivado', 'encerrado'] },
+      area_direito: { type: 'string', enum: [...AREAS] }, status: { type: 'string', enum: [...STATUS_PROCESSO] },
       fase: { type: 'string' }, tribunal: { type: 'string' }, vara: { type: 'string' }, comarca: { type: 'string' }, classe_processual: { type: 'string' },
-      assunto: { type: 'string' }, valor_causa: { type: 'number' }, data_distribuicao: { type: 'string' }, observacoes: { type: 'string' }, confirmar: CONFIRMAR,
+      assunto: { type: 'string' }, valor_causa: { type: 'number' }, data_distribuicao: { type: 'string' }, observacoes: { type: 'string' },
+      data_substabelecimento: { type: 'string', description: 'AAAA-MM-DD: dia em que o processo foi efetivamente passado a outro advogado. OBRIGATÓRIA ao colocar o status "substabelecido" (processo que não acompanhamos mais); apagada se o status mudar.' },
+      confirmar: CONFIRMAR,
     }, required: ['id'] },
     async executar(args, ctx) {
       const id = String(args.id ?? '')
@@ -551,13 +554,24 @@ export const FERRAMENTAS_ESCRITA: Ferramenta[] = [
         if (v !== null) novo[c] = v
       }
       if (args.area_direito !== undefined) { const a = AREAS.find(x => x === args.area_direito); if (!a) throw new Error('area_direito inválida.'); novo.area_direito = a }
-      if (args.status !== undefined) { if (!['ativo', 'suspenso', 'arquivado', 'encerrado'].includes(String(args.status))) throw new Error('status inválido.'); novo.status = args.status }
+      if (args.status !== undefined) { if (!statusProcessoValido(args.status)) throw new Error('status inválido.'); novo.status = args.status }
       if (args.valor_causa !== undefined) { const v = Number(args.valor_causa); if (!Number.isFinite(v)) throw new Error('valor_causa inválido.'); novo.valor_causa = v }
       if (args.data_distribuicao !== undefined) { const d = dataOk(args.data_distribuicao); if (!d) throw new Error('data_distribuicao: use AAAA-MM-DD.'); novo.data_distribuicao = d }
+      if (args.data_substabelecimento !== undefined) { const d = dataOk(args.data_substabelecimento); if (!d) throw new Error('data_substabelecimento: use AAAA-MM-DD.'); novo.data_substabelecimento = d }
+      if (args.status !== undefined) {
+        // Substabelecido (passado a outro advogado, sem reserva) exige a data; em qualquer outro status a data é apagada.
+        const erroSub = validarSubstabelecimento(args.status, novo.data_substabelecimento, hojeBrasilia())
+        if (erroSub) throw new Error(erroSub)
+        novo.data_substabelecimento = dataSubstabelecimentoParaGravar(args.status, novo.data_substabelecimento)
+      } else if (novo.data_substabelecimento !== undefined) {
+        const erroData = validarSubstabelecimento('substabelecido', novo.data_substabelecimento, hojeBrasilia())
+        if (erroData) throw new Error(erroData)
+      }
       if (Object.keys(novo).length === 0) throw new Error('Informe ao menos um campo para atualizar.')
-      const { data: atual, error } = await ctx.db.from('processos').select(['id', ...Object.keys(novo)].join(', ')).eq('id', id).maybeSingle()
+      const { data: atual, error } = await ctx.db.from('processos').select([...new Set(['id', 'status', ...Object.keys(novo)])].join(', ')).eq('id', id).maybeSingle()
       if (error) throw new Error(error.message)
       if (!atual) throw new Error('Processo não encontrado.')
+      if (args.status === undefined && novo.data_substabelecimento !== undefined && (atual as Record<string, unknown>).status !== 'substabelecido') throw new Error('Este processo não está substabelecido: troque o status para "substabelecido" junto com a data.')
       const mudancas = Object.fromEntries(Object.entries(novo).map(([k, v]) => [k, { antes: (atual as Record<string, unknown>)[k] ?? null, depois: v }]))
       if (args.confirmar !== true) return previa({ processo_id: id, mudancas })
       const { error: e2 } = await ctx.db.from('processos').update(novo).eq('id', id)

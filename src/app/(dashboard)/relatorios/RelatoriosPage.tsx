@@ -92,9 +92,9 @@ interface Props {
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
-const STATUS_LABEL:  Record<string, string> = { ativo: 'Ativo', suspenso: 'Suspenso', arquivado: 'Arquivado', encerrado: 'Encerrado' }
-const STATUS_COLOR:  Record<string, string> = { ativo: 'bg-emerald-400', suspenso: 'bg-amber-400', arquivado: 'bg-slate-400', encerrado: 'bg-blue-400' }
-const STATUS_BADGE:  Record<string, string> = { ativo: 'bg-emerald-50 text-emerald-700', suspenso: 'bg-amber-50 text-amber-700', arquivado: 'bg-slate-50 text-slate-600', encerrado: 'bg-blue-50 text-blue-700' }
+const STATUS_LABEL:  Record<string, string> = { ativo: 'Ativo', suspenso: 'Suspenso', substabelecido: 'Substabelecido', arquivado: 'Arquivado', encerrado: 'Encerrado' }
+const STATUS_COLOR:  Record<string, string> = { ativo: 'bg-emerald-400', suspenso: 'bg-amber-400', substabelecido: 'bg-violet-400', arquivado: 'bg-slate-400', encerrado: 'bg-blue-400' }
+const STATUS_BADGE:  Record<string, string> = { ativo: 'bg-emerald-50 text-emerald-700', suspenso: 'bg-amber-50 text-amber-700', substabelecido: 'bg-violet-50 text-violet-700', arquivado: 'bg-slate-50 text-slate-600', encerrado: 'bg-blue-50 text-blue-700' }
 const AREA_LABEL:    Record<string, string> = { civil: 'Cível', trabalhista: 'Trabalhista', criminal: 'Criminal', tributario: 'Tributário', previdenciario: 'Previdenciário', administrativo: 'Administrativo', familia: 'Família', empresarial: 'Empresarial', outro: 'Outro' }
 const AREA_COLOR:    Record<string, string> = { civil: 'bg-blue-400', trabalhista: 'bg-violet-400', criminal: 'bg-rose-400', tributario: 'bg-amber-400', previdenciario: 'bg-teal-400', administrativo: 'bg-indigo-400', familia: 'bg-pink-400', empresarial: 'bg-sky-400', outro: 'bg-slate-400' }
 const PRIOR_COLOR:   Record<string, string> = { alta: 'text-red-600', media: 'text-amber-600', baixa: 'text-green-600' }

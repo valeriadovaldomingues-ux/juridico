@@ -1,5 +1,6 @@
 'use client'
 
+import { STATUS_EM_ANDAMENTO } from '@/lib/processo-status'
 import { useState, useRef, useEffect } from 'react'
 import {
   ArrowLeft, Bot, Loader2, Send, Copy, Check,
@@ -49,7 +50,7 @@ export default function AssistenteJuridico() {
       const { data } = await supabase
         .from('processos')
         .select('id, numero_processo, titulo, area_direito, tribunal, vara, valor_causa, cliente:clientes(nome), partes_processo(pessoa_nome, tipo_parte)')
-        .in('status', ['ativo', 'suspenso'])
+        .in('status', [...STATUS_EM_ANDAMENTO])
         .order('titulo')
         .limit(200)
       setProcessos((data ?? []) as unknown as ProcessoOpcao[])

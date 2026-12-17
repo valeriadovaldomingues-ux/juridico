@@ -1,3 +1,4 @@
+import { STATUS_EM_ANDAMENTO } from '@/lib/processo-status'
 import { listarEquipe } from '@/lib/equipe/listar'
 import { requireRole } from '@/lib/auth/guards'
 import { createClient } from '@/lib/supabase/server'
@@ -27,7 +28,7 @@ export default async function DocumentosRoute() {
     supabase
       .from('processos')
       .select('id, numero_processo, titulo, area_direito, tribunal, vara, valor_causa, advogado_responsavel_id, cliente:clientes(nome), partes_processo(pessoa_nome, tipo_parte)')
-      .in('status', ['ativo', 'suspenso'])
+      .in('status', [...STATUS_EM_ANDAMENTO])
       .order('titulo'),
     listarEquipe(supabase),
   ])

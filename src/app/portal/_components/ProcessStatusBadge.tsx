@@ -6,6 +6,7 @@ interface Props {
 const CONFIG: Record<string, { label: string; dot: string; text: string; bg: string; border: string }> = {
   ativo:     { label: 'Ativo',     dot: 'bg-emerald-400', text: 'text-emerald-700', bg: 'bg-emerald-50',  border: 'border-emerald-100' },
   suspenso:  { label: 'Suspenso',  dot: 'bg-amber-400',   text: 'text-amber-700',   bg: 'bg-amber-50',    border: 'border-amber-100'   },
+  substabelecido: { label: 'Substabelecido', dot: 'bg-violet-400', text: 'text-violet-700', bg: 'bg-violet-50', border: 'border-violet-100' },
   arquivado: { label: 'Arquivado', dot: 'bg-[#C5C0B8]',   text: 'text-[#6B7280]',  bg: 'bg-[#F5F2EE]',  border: 'border-[#E8E3D8]'   },
   encerrado: { label: 'Encerrado', dot: 'bg-[#9CA3AF]',   text: 'text-[#9CA3AF]',  bg: 'bg-[#F9F9F9]',  border: 'border-[#E8E3D8]'   },
 }

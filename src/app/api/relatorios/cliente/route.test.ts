@@ -167,6 +167,11 @@ describe('GET /api/relatorios/cliente: processos arquivados e baixados', () => {
     expect(doProcesso('neq', 'encerrado')).toHaveLength(1)
   })
 
+  it('sem escolher a situação, também deixa de fora o substabelecido (não acompanhamos mais)', async () => {
+    await GET(pedido())
+    expect(doProcesso('neq', 'substabelecido')).toHaveLength(1)
+  })
+
   it('se a pessoa escolher a situação de propósito, vale a escolha', async () => {
     await GET(pedido('&status=arquivado'))
     expect(doProcesso('eq', 'arquivado')).toHaveLength(1)

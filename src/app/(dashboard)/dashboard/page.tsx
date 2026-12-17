@@ -92,6 +92,7 @@ const areaColor: Record<string, string> = {
 const statusLabel: Record<string, string> = {
   ativo:     'Ativo',
   suspenso:  'Suspenso',
+  substabelecido: 'Substabelecido',
   arquivado: 'Arquivado',
   encerrado: 'Encerrado',
 }
@@ -99,6 +100,7 @@ const statusLabel: Record<string, string> = {
 const statusBarColor: Record<string, string> = {
   ativo:     'bg-emerald-400',
   suspenso:  'bg-amber-400',
+  substabelecido: 'bg-violet-400',
   arquivado: 'bg-slate-400',
   encerrado: 'bg-blue-400',
 }
@@ -106,6 +108,7 @@ const statusBarColor: Record<string, string> = {
 const statusBadge: Record<string, string> = {
   ativo:     'bg-emerald-50 text-emerald-700 border border-emerald-100',
   suspenso:  'bg-amber-50   text-amber-700   border border-amber-100',
+  substabelecido: 'bg-violet-50  text-violet-700  border border-violet-100',
   arquivado: 'bg-slate-50   text-slate-600   border border-slate-200',
   encerrado: 'bg-blue-50    text-blue-700    border border-blue-100',
 }
