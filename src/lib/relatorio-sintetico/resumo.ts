@@ -3,7 +3,7 @@
 
 import type { ProcessoRel } from './dados'
 
-const STATUS: Record<string, string> = { ativo: 'ativo', encerrado: 'encerrado', arquivado: 'arquivado', suspenso: 'suspenso' }
+const STATUS: Record<string, string> = { ativo: 'ativo', encerrado: 'encerrado', arquivado: 'arquivado', suspenso: 'suspenso', substabelecido: 'substabelecido' }
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`
 
 /** Texto numa linha só, cortado em `max` caracteres. */

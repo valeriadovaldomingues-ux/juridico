@@ -1,3 +1,4 @@
+import { STATUS_EM_ANDAMENTO } from '@/lib/processo-status'
 import { requireRole } from '@/lib/auth/guards'
 import { createClient } from '@/lib/supabase/server'
 import type { Cobranca } from '@/types/cobrancas'
@@ -67,7 +68,7 @@ export default async function CobrancasRoute() {
         .from('processos')
         .select('id, numero_processo, titulo, cliente_id')
         .in('cliente_id', idsClientes)
-        .in('status', ['ativo', 'suspenso'])
+        .in('status', [...STATUS_EM_ANDAMENTO])
         .order('titulo')
         .limit(1000)
 

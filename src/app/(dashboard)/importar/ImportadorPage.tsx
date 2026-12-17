@@ -1114,6 +1114,7 @@ function TabelaProcessos({ rows }: { rows: ProcessoRow[] }) {
               <span className={cn('text-xs px-2 py-0.5 rounded-full font-medium', {
                 'bg-green-100 text-green-700': r.status === 'ativo',
                 'bg-amber-100 text-amber-700': r.status === 'suspenso',
+                'bg-violet-100 text-violet-700': r.status === 'substabelecido',
                 'bg-gray-100 text-gray-600': r.status === 'arquivado',
                 'bg-red-100 text-red-700': r.status === 'encerrado',
               })}>

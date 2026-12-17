@@ -69,7 +69,7 @@ function firstToken(s: string): string {
  * Mapeia status_normalizado + arquivado → status do processo
  * Regra: arquivado=True OR status=Concluído → encerrado
  */
-function mapProcessoStatus(statusNorm: string, arquivado: string): 'ativo' | 'encerrado' | 'suspenso' | 'arquivado' {
+function mapProcessoStatus(statusNorm: string, arquivado: string): 'ativo' | 'encerrado' | 'suspenso' | 'substabelecido' | 'arquivado' {
   if (arquivado.toLowerCase() === 'true') return 'encerrado'
   if (statusNorm.toLowerCase().includes('conclu')) return 'encerrado'
   return 'ativo'

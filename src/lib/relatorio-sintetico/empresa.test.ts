@@ -19,6 +19,7 @@ function banco() {
       { id: 'p2', cliente_id: ACME, numero_processo: '5000002-22.2023.8.13.0024', titulo: 'EXECUÇÃO', area_direito: 'civil', status: 'arquivado', advogado_caso_id: null, observacoes: null },
       { id: 'p3', cliente_id: OUTRA, numero_processo: '5000003-33.2022.8.13.0024', titulo: 'TRABALHISTA', area_direito: 'trabalhista', status: 'ativo', advogado_caso_id: null, observacoes: null },
       { id: 'p4', cliente_id: ACME, numero_processo: '5000004-44.2021.8.13.0024', titulo: 'AÇÃO BAIXADA', area_direito: 'civil', status: 'encerrado', advogado_caso_id: null, observacoes: null },
+      { id: 'p6', cliente_id: ACME, numero_processo: '5000006-66.2025.8.13.0024', titulo: 'AÇÃO SUBSTABELECIDA', area_direito: 'civil', status: 'substabelecido', advogado_caso_id: null, observacoes: null },
       { id: 'p5', cliente_id: ACME, numero_processo: '5000005-55.2025.8.13.0024', titulo: 'AÇÃO SUSPENSA', area_direito: 'civil', status: 'suspenso', advogado_caso_id: null, observacoes: null },
     ],
     partes_processo: [
@@ -70,9 +71,10 @@ describe('relatório sintético por empresa (cliente)', () => {
     expect(JSON.stringify(r)).not.toMatch(/BELTRANO|outro cliente/i)
   })
 
-  it('processo arquivado ou baixado (encerrado) nunca entra no relatório; suspenso continua', async () => {
+  it('processo arquivado, baixado (encerrado) ou substabelecido nunca entra no relatório; suspenso continua', async () => {
     const r = await montarRelatorioSinteticoDaEmpresa(banco(), ACME)
     const ids = r!.processos.map(p => p.id)
+    expect(ids).not.toContain('p6') // substabelecido: não acompanhamos mais
     expect(ids).not.toContain('p2') // arquivado
     expect(ids).not.toContain('p4') // encerrado (baixado)
     expect(ids).toContain('p5')     // suspenso segue em andamento

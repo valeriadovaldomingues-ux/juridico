@@ -2,7 +2,7 @@ import { cn } from '@/lib/utils'
 
 type Variant =
   | 'ativo'   | 'pendente' | 'concluido' | 'cancelado'
-  | 'suspenso'| 'arquivado'| 'encerrado'
+  | 'suspenso'| 'substabelecido'| 'arquivado'| 'encerrado'
   | 'receita' | 'despesa'
   | 'pago'    | 'vencido'
   | 'novo'    | 'fechado'  | 'perdido'
@@ -14,6 +14,7 @@ const CONFIG: Record<Variant, { label: string; classes: string }> = {
   concluido: { label: 'Concluído',  classes: 'bg-[var(--color-petrol-light)] text-[var(--color-petrol)] border-[#CBD9DF]'  },
   cancelado: { label: 'Cancelado',  classes: 'bg-rose-50   text-rose-700   border-rose-100'   },
   suspenso:  { label: 'Suspenso',   classes: 'bg-orange-50 text-orange-700 border-orange-100' },
+  substabelecido: { label: 'Substabelecido', classes: 'bg-violet-50 text-violet-700 border-violet-100' },
   arquivado: { label: 'Arquivado',  classes: 'bg-[var(--color-surface-warm)] text-[var(--color-ink-3)] border-[var(--color-border)]'  },
   encerrado: { label: 'Encerrado',  classes: 'bg-[var(--color-surface-warm)] text-[var(--color-ink-2)] border-[var(--color-border)]'  },
   receita:   { label: 'Receita',    classes: 'bg-emerald-50 text-emerald-700 border-emerald-100' },

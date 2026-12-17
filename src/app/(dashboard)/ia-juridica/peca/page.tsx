@@ -1,3 +1,4 @@
+import { STATUS_EM_ANDAMENTO } from '@/lib/processo-status'
 import { createClient } from '@/lib/supabase/server'
 import { requireRole } from '@/lib/auth/guards'
 import PecaIA from './PecaIA'
@@ -14,7 +15,7 @@ export default async function PecaPage() {
       cliente:clientes(id, nome),
       partes_processo(id, pessoa_nome, tipo_parte)
     `)
-    .in('status', ['ativo', 'suspenso'])
+    .in('status', [...STATUS_EM_ANDAMENTO])
     .order('titulo')
 
   return <PecaIA processos={(processos ?? []) as any} />

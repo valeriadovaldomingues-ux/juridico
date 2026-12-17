@@ -222,6 +222,7 @@ function ProcessosTab({ processos }: { processos: Partial<Processo>[] }) {
   const statusColors: Record<string, string> = {
     ativo:     'bg-green-100 text-green-700',
     suspenso:  'bg-amber-100 text-amber-700',
+    substabelecido: 'bg-violet-100 text-violet-700',
     arquivado: 'bg-gray-100 text-gray-600',
     encerrado: 'bg-red-100 text-red-700',
   }

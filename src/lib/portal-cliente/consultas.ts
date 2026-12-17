@@ -45,7 +45,7 @@ export const AREA_LABELS: Record<string, string> = {
   civil: 'Cível', trabalhista: 'Trabalhista', criminal: 'Criminal', penal: 'Criminal', tributario: 'Tributário',
   previdenciario: 'Previdenciário', administrativo: 'Administrativo', familia: 'Família', empresarial: 'Empresarial', outro: 'Outra área',
 }
-export const STATUS_LABELS: Record<string, string> = { ativo: 'Em andamento', suspenso: 'Suspenso', arquivado: 'Arquivado', encerrado: 'Encerrado' }
+export const STATUS_LABELS: Record<string, string> = { ativo: 'Em andamento', suspenso: 'Suspenso', substabelecido: 'Substabelecido', arquivado: 'Arquivado', encerrado: 'Encerrado' }
 export const TIPO_ANDAMENTO_LABELS: Record<string, string> = {
   peticao: 'Petição', decisao: 'Decisão', despacho: 'Despacho', audiencia: 'Audiência', juntada: 'Juntada', publicacao: 'Publicação',
 }

@@ -65,6 +65,7 @@ const areaLabels: Record<string, string> = {
 const statusColors: Record<string, string> = {
   ativo:     'bg-green-100 text-green-700',
   suspenso:  'bg-amber-100 text-amber-700',
+  substabelecido: 'bg-violet-100 text-violet-700',
   arquivado: 'bg-gray-100 text-gray-600',
   encerrado: 'bg-red-100 text-red-700',
 }
@@ -401,6 +402,9 @@ export default function ProcessoDetail({
                       <Field label="Assunto"              value={processo.assunto} />
                       <Field label="Fase"                 value={processo.fase} />
                       <Field label="Distribuição"         value={processo.data_distribuicao ? formatDate(processo.data_distribuicao) : null} />
+                      {processo.status === 'substabelecido' && (
+                        <Field label="Substabelecido em" value={processo.data_substabelecimento ? formatDate(processo.data_substabelecimento) : 'data não informada'} />
+                      )}
                       <Field label="Valor da Causa"       value={processo.valor_causa ? formatCurrency(processo.valor_causa) : null} />
                       <Field label="Segredo de justiça"   value={processo.segredo_justica === null || processo.segredo_justica === undefined ? null : (processo.segredo_justica ? 'Sim' : 'Não')} />
                     </div>

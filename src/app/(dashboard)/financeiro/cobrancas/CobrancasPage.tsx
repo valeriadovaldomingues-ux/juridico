@@ -1,5 +1,6 @@
 'use client'
 
+import { STATUS_EM_ANDAMENTO } from '@/lib/processo-status'
 import { useMemo, useState } from 'react'
 import {
   AlertCircle,
@@ -230,7 +231,7 @@ export default function CobrancasPage({ initialCobrancas, clientes, processos, r
     const supabase = createClient()
     const [{ data: cli }, { data: procs }] = await Promise.all([
       supabase.from('clientes').select('id, nome, cpf_cnpj, email, tipo_pessoa, cep, endereco, numero, complemento, bairro, cidade, uf').eq('id', id).maybeSingle(),
-      supabase.from('processos').select('id, numero_processo, titulo, cliente_id').eq('cliente_id', id).in('status', ['ativo', 'suspenso']).order('titulo').limit(200),
+      supabase.from('processos').select('id, numero_processo, titulo, cliente_id').eq('cliente_id', id).in('status', [...STATUS_EM_ANDAMENTO]).order('titulo').limit(200),
     ])
     setPagadorForm(pagadorFromCliente((cli ?? undefined) as ClienteOpcao | undefined))
     setProcessosExtras(prev => [...prev, ...((procs ?? []) as ProcessoOpcao[]).filter(n => !prev.some(p => p.id === n.id))])

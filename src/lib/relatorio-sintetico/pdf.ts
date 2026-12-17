@@ -14,7 +14,7 @@ const LARGURA_TEXTO = LARGURA - 2 * MARGEM_LADO
 const TAM = TAM_TEXTO
 const ENTRE = 15
 
-const STATUS: Record<string, string> = { ativo: 'Ativo', encerrado: 'Encerrado', arquivado: 'Arquivado', suspenso: 'Suspenso' }
+const STATUS: Record<string, string> = { ativo: 'Ativo', encerrado: 'Encerrado', arquivado: 'Arquivado', suspenso: 'Suspenso', substabelecido: 'Substabelecido' }
 const AREA: Record<string, string> = {
   civil: 'Cível', trabalhista: 'Trabalhista', tributario: 'Tributário', administrativo: 'Administrativo', criminal: 'Penal-Criminal',
   previdenciario: 'Previdenciário', empresarial: 'Empresarial', familia: 'Família e Sucessões', outro: 'Outro',

@@ -1,3 +1,4 @@
+import { STATUS_NA_PESQUISA } from '@/lib/processo-status'
 import { NextRequest, NextResponse } from 'next/server'
 import { apiGuard } from '@/lib/auth/api-guard'
 import { createClient } from '@/lib/supabase/server'
@@ -43,7 +44,7 @@ async function buscarProcessosRelacionados(q: string, limit: number) {
     const { data } = await supabase
       .from('processos')
       .select(selectFields)
-      .in('status', ['ativo', 'suspenso'])
+      .in('status', [...STATUS_NA_PESQUISA])
       .in('id', idsEncontrados.slice(0, 200))
       .limit(limit * 3)
     addRecords(data as ProcessoSearchRecord[])

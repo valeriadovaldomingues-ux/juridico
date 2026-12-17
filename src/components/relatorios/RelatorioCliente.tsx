@@ -16,11 +16,12 @@ import type { ClienteBuscaResult } from '@/app/api/clientes/busca/route'
 const STATUS_BADGE: Record<string, string> = {
   ativo:     'bg-emerald-50 text-emerald-700',
   suspenso:  'bg-amber-50 text-amber-700',
+  substabelecido: 'bg-violet-50 text-violet-700',
   arquivado: 'bg-slate-50 text-slate-600',
   encerrado: 'bg-blue-50 text-blue-700',
 }
 const STATUS_LABEL: Record<string, string> = {
-  ativo: 'Ativo', suspenso: 'Suspenso', arquivado: 'Arquivado', encerrado: 'Encerrado',
+  ativo: 'Ativo', suspenso: 'Suspenso', substabelecido: 'Substabelecido', arquivado: 'Arquivado', encerrado: 'Encerrado',
 }
 const AREA_LABEL: Record<string, string> = {
   civil: 'Cível', trabalhista: 'Trabalhista', criminal: 'Criminal',
@@ -174,6 +175,7 @@ export default function RelatorioCliente({ cliente, profiles }: Props) {
           { value: '', label: 'Todos os status' },
           { value: 'ativo', label: 'Ativo' },
           { value: 'suspenso', label: 'Suspenso' },
+          { value: 'substabelecido', label: 'Substabelecido' },
           { value: 'arquivado', label: 'Arquivado' },
           { value: 'encerrado', label: 'Encerrado' },
         ]} />

@@ -173,7 +173,7 @@ export type AreaDireito =
   | 'empresarial'
   | 'outro'
 
-export type StatusProcesso = 'ativo' | 'suspenso' | 'arquivado' | 'encerrado'
+export type StatusProcesso = 'ativo' | 'suspenso' | 'substabelecido' | 'arquivado' | 'encerrado'
 
 export interface Processo {
   id: string
@@ -198,6 +198,8 @@ export interface Processo {
   classe_processual?: string | null
   assunto?: string | null
   segredo_justica?: boolean | null
+  /** Quando o processo foi efetivamente passado a outro advogado (só com status 'substabelecido'). */
+  data_substabelecimento?: string | null
   valor_causa: number | null
   data_distribuicao: string | null
   observacoes: string | null

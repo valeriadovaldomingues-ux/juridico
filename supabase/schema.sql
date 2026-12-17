@@ -55,7 +55,7 @@ CREATE TABLE IF NOT EXISTS public.processos (
   numero_processo TEXT,
   titulo TEXT NOT NULL,
   area_direito TEXT NOT NULL CHECK (area_direito IN ('civil','trabalhista','criminal','tributario','previdenciario','administrativo','familia','empresarial','outro')),
-  status TEXT NOT NULL DEFAULT 'ativo' CHECK (status IN ('ativo','suspenso','arquivado','encerrado')),
+  status TEXT NOT NULL DEFAULT 'ativo' CHECK (status IN ('ativo','suspenso','substabelecido','arquivado','encerrado')),
   fase TEXT,
   cliente_id UUID REFERENCES public.clientes(id) ON DELETE SET NULL,
   advogado_responsavel_id UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
@@ -63,6 +63,7 @@ CREATE TABLE IF NOT EXISTS public.processos (
   vara TEXT,
   valor_causa NUMERIC(15, 2),
   data_distribuicao DATE,
+  data_substabelecimento DATE,
   observacoes TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

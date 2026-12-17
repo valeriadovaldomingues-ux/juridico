@@ -1,3 +1,4 @@
+import { STATUS_FORA_DO_ACOMPANHAMENTO } from '@/lib/processo-status'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { apiGuard } from '@/lib/auth/api-guard'
@@ -158,9 +159,9 @@ export async function GET(req: NextRequest) {
     .eq('cliente_id', cliente_id)
     .order('created_at', { ascending: false })
 
-  // Sem escolher a situação, o relatório só traz o que está em andamento: arquivado e baixado (encerrado) ficam de fora.
+  // Sem escolher a situação, o relatório só traz o que está em andamento: arquivado, baixado (encerrado) e substabelecido ficam de fora.
   if (statusFiltro)   processosQuery = processosQuery.eq('status', statusFiltro)
-  else                processosQuery = processosQuery.neq('status', 'arquivado').neq('status', 'encerrado')
+  else                for (const fora of STATUS_FORA_DO_ACOMPANHAMENTO) processosQuery = processosQuery.neq('status', fora)
   if (areaFiltro)     processosQuery = processosQuery.eq('area_direito', areaFiltro)
   if (respFiltro)     processosQuery = processosQuery.eq('advogado_responsavel_id', respFiltro)
   if (dataCorte)      processosQuery = processosQuery.gte('created_at', dataCorte)

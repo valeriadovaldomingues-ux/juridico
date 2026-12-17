@@ -8,6 +8,7 @@ import type { ParteProcesso } from '@/types'
 import { buildClienteLookupDescription } from '@/lib/processos/search'
 import { fetchUsuarioOptions } from '@/lib/search/remote'
 import { ADVOGADO_RESPONSAVEL_ID, PAPEIS_DO_CASO } from '@/lib/processos/responsavel'
+import { validarSubstabelecimento, dataSubstabelecimentoParaGravar } from '@/lib/processo-status'
 import ProcessoImportarDocumento from './ProcessoImportarDocumento'
 import {
   buildObservacoesImportacao,
@@ -93,6 +94,7 @@ export default function ProcessoForm({
     vara: processo?.vara ?? '',
     valor_causa: processo?.valor_causa ?? '',
     data_distribuicao: processo?.data_distribuicao ?? '',
+    data_substabelecimento: processo?.data_substabelecimento ?? '',
     observacoes: processo?.observacoes ?? '',
     comarca: processo?.comarca ?? '',
     classe_processual: processo?.classe_processual ?? '',
@@ -205,6 +207,10 @@ export default function ProcessoForm({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     setError('')
+    // Substabelecido (passado a outro advogado, sem reserva): a data em que isso aconteceu é obrigatória.
+    const hoje = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' })
+    const erroSub = validarSubstabelecimento(form.status, form.data_substabelecimento, hoje)
+    if (erroSub) { setError(erroSub); return }
     setLoading(true)
 
     const supabase = createClient()
@@ -222,6 +228,7 @@ export default function ProcessoForm({
       vara: form.vara || null,
       valor_causa: form.valor_causa ? parseFloat(form.valor_causa.toString()) : null,
       data_distribuicao: form.data_distribuicao || null,
+      data_substabelecimento: dataSubstabelecimentoParaGravar(form.status, form.data_substabelecimento),
       observacoes: form.observacoes || null,
       // O responsável é a Valéria ou o Cristiano; o outro campo diz quem cuida do caso.
       advogado_responsavel_id: form.advogado_responsavel_id || ADVOGADO_RESPONSAVEL_ID,
@@ -347,10 +354,25 @@ export default function ProcessoForm({
             >
               <option value="ativo">Ativo</option>
               <option value="suspenso">Suspenso</option>
+              <option value="substabelecido">Substabelecido</option>
               <option value="arquivado">Arquivado</option>
               <option value="encerrado">Encerrado</option>
             </select>
           </div>
+
+          {form.status === 'substabelecido' && (
+            <div>
+              <label className={labelClass}>Substabelecido em *</label>
+              <input
+                type="date"
+                required
+                value={form.data_substabelecimento}
+                onChange={(e) => handleChange('data_substabelecimento', e.target.value)}
+                className={inputClass}
+              />
+              <p className="mt-1 text-[11px] text-[#a8b3c4]">Dia em que o processo foi efetivamente passado a outro advogado (não acompanhamos mais).</p>
+            </div>
+          )}
 
           <div>
             <label className={labelClass}>Advogado(a) responsável</label>

@@ -2,6 +2,7 @@
 // Reúne os processos em que a pessoa está ligada como parte (partes_processo.pessoa_id) e os processos do cliente de mesmo nome,
 // com dados do processo, partes e andamentos. Só leitura; não traz valores de honorários.
 
+import { STATUS_FORA_DO_ACOMPANHAMENTO } from '@/lib/processo-status'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { calculateEffectiveMinutes } from '@/lib/agenda-time-entries'
 
@@ -184,8 +185,8 @@ async function trabalhoDosProcessos(supabase: SupabaseClient, ids: string[]): Pr
   return mapa
 }
 
-/** Processo arquivado ou baixado (encerrado) não entra no relatório: ele só traz o que está em andamento (ativo ou suspenso). */
-const STATUS_FORA_DO_RELATORIO = ['arquivado', 'encerrado']
+/** Processo arquivado, baixado (encerrado) ou substabelecido não entra no relatório: ele só traz o que está em andamento (ativo ou suspenso). */
+const STATUS_FORA_DO_RELATORIO: readonly string[] = STATUS_FORA_DO_ACOMPANHAMENTO
 
 /** Dados do processo, partes e andamentos de cada processo (comum aos relatórios por pessoa e por empresa). */
 async function montarProcessosRel(supabase: SupabaseClient, ids: string[], qualificacaoPorProcesso: Map<string, string | null>): Promise<ProcessoRel[]> {

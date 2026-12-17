@@ -91,6 +91,7 @@ const statusOptions = [
   { value: '', label: 'Todos os status' },
   { value: 'ativo', label: 'Ativo' },
   { value: 'suspenso', label: 'Suspenso' },
+  { value: 'substabelecido', label: 'Substabelecido' },
   { value: 'arquivado', label: 'Arquivado' },
   { value: 'encerrado', label: 'Encerrado' },
 ]
@@ -98,6 +99,7 @@ const statusOptions = [
 const statusConfig: Record<string, { label: string; bg: string; text: string; dot: string }> = {
   ativo:     { label: 'Ativo',     bg: 'bg-[var(--color-petrol-light)]', text: 'text-[var(--color-petrol)]', dot: 'bg-[var(--color-petrol)]' },
   suspenso:  { label: 'Suspenso',  bg: 'bg-[var(--color-gold-light)]', text: 'text-[var(--color-gold-muted)]', dot: 'bg-[var(--color-gold)]' },
+  substabelecido: { label: 'Substabelecido', bg: 'bg-violet-50', text: 'text-violet-700', dot: 'bg-violet-400' },
   arquivado: { label: 'Arquivado', bg: 'bg-[var(--color-surface-warm)]', text: 'text-[var(--color-ink-3)]', dot: 'bg-[var(--color-border-strong)]' },
   encerrado: { label: 'Encerrado', bg: 'bg-[#fde8e8]', text: 'text-[#a93226]', dot: 'bg-[#e74c3c]' },
 }
