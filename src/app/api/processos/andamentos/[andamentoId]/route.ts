@@ -122,13 +122,16 @@ export async function DELETE(
     return NextResponse.json({ error: 'Andamento com ata de audiência: só o sócio exclui.' }, { status: 403 })
   }
 
-  const { error: errHist } = await registrarExclusaoDoAndamento(db, atual, andamentoId, auth.userId)
+  const { id: historicoId, error: errHist } = await registrarExclusaoDoAndamento(db, atual, andamentoId, auth.userId)
   if (errHist) return NextResponse.json({ error: 'Não foi possível registrar o histórico da exclusão. Nada foi excluído.' }, { status: 500 })
 
   // Antes do andamento (depois a ligação se perde) e com o cliente do usuário, para o banco saber quem apagou.
   const supabase = await createClient()
   const { error: errAgenda } = await supabase.from('agenda_items').delete().eq('andamento_id', andamentoId)
-  if (errAgenda) return NextResponse.json({ error: errAgenda.message }, { status: 500 })
+  if (errAgenda) { // ex.: hora já faturada. Nada saiu: o histórico não pode dizer que saiu.
+    await db.from('processo_andamentos_historico').delete().eq('id', historicoId)
+    return NextResponse.json({ error: errAgenda.message }, { status: 500 })
+  }
 
   const { error } = await db.from('processo_andamentos').delete().eq('id', andamentoId)
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })

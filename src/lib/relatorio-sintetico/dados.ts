@@ -4,6 +4,7 @@
 
 import { STATUS_FORA_DO_ACOMPANHAMENTO } from '@/lib/processo-status'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { todasAsLinhas } from '@/lib/supabase/todas-as-linhas'
 import { calculateEffectiveMinutes } from '@/lib/agenda-time-entries'
 
 export interface ParteRel { nome: string; tipo: string; qualificacao: string | null }
@@ -70,17 +71,6 @@ export function ultimoAndamentoDasObservacoes(observacoes: string | null | undef
 }
 
 const em = <T,>(lista: T[], n: number) => Array.from({ length: Math.ceil(lista.length / n) }, (_, i) => lista.slice(i * n, i * n + n))
-
-async function todasAsLinhas<T>(montar: (de: number, ate: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>): Promise<T[]> {
-  const tudo: T[] = []
-  for (let de = 0; ; de += 1000) {
-    const { data, error } = await montar(de, de + 999)
-    if (error) throw new Error(error.message)
-    tudo.push(...(data ?? []))
-    if (!data || data.length < 1000) break
-  }
-  return tudo
-}
 
 /** Pessoas ligadas a processos como parte representada (tipo "outro"), com a contagem de processos. */
 export async function listarPessoasComProcessos(supabase: SupabaseClient): Promise<{ id: string; nome: string; processos: number }[]> {
