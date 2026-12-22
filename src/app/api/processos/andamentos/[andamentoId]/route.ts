@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { apiGuard } from '@/lib/auth/api-guard'
 import { createServiceClient } from '@/lib/supabase/service'
-import { normalizeAndamentoOrigem, normalizeAndamentoTipo, podeEditarAndamento } from '@/lib/processos/andamentos'
+import { normalizeAndamentoOrigem, normalizeAndamentoTipo, podeEditarAndamento, podeExcluirAndamento } from '@/lib/processos/andamentos'
+import { andamentoTemAta, carregarAndamento, registrarExclusaoDoAndamento } from '@/lib/processos/excluir-andamento'
+import { createClient } from '@/lib/supabase/server'
+import { sincronizarGoogleEmSegundoPlano } from '@/lib/google/agenda-disparo'
 
 function parseDataAndamento(value?: string | null) {
   if (!value) return null
@@ -97,13 +100,14 @@ export async function PATCH(
   return NextResponse.json(data)
 }
 
-// Exclusão: só o sócio. O que foi excluído fica no histórico (acao = 'exclusao') e as horas e tarefas ligadas ao
-// andamento continuam (a ligação é desfeita, não apagada).
+// Exclusão (22/12/2026, pedido da Valéria: o que foi lançado errado tem que poder sair dos relatórios):
+// quem edita também exclui; com ata de audiência, só o sócio. A tarefa e as horas lançadas junto saem também.
+// Fica cópia em processo_andamentos_historico e agenda_exclusoes_log.
 export async function DELETE(
   _request: NextRequest,
   { params }: { params: Promise<{ andamentoId: string }> },
 ) {
-  const auth = await apiGuard(['socio'])
+  const auth = await apiGuard(['socio', 'advogado', 'gerente', 'estagiario'])
   if (auth instanceof NextResponse) return auth
 
   const { andamentoId } = await params
@@ -112,17 +116,23 @@ export async function DELETE(
   }
 
   const db = createServiceClient()
-  const { data: atual } = await db
-    .from('processo_andamentos').select(`id, processo_id, ${CAMPOS}`).eq('id', andamentoId).maybeSingle()
+  const atual = await carregarAndamento(db, andamentoId)
   if (!atual) return NextResponse.json({ error: 'Andamento não encontrado' }, { status: 404 })
+  if (!podeExcluirAndamento(auth.role, await andamentoTemAta(db, andamentoId))) {
+    return NextResponse.json({ error: 'Andamento com ata de audiência: só o sócio exclui.' }, { status: 403 })
+  }
 
-  const { error: errHist } = await db.from('processo_andamentos_historico').insert({
-    andamento_id: andamentoId, processo_id: atual.processo_id, acao: 'exclusao', antes: atual, depois: null, feito_por: auth.userId,
-  })
+  const { error: errHist } = await registrarExclusaoDoAndamento(db, atual, andamentoId, auth.userId)
   if (errHist) return NextResponse.json({ error: 'Não foi possível registrar o histórico da exclusão. Nada foi excluído.' }, { status: 500 })
+
+  // Antes do andamento (depois a ligação se perde) e com o cliente do usuário, para o banco saber quem apagou.
+  const supabase = await createClient()
+  const { error: errAgenda } = await supabase.from('agenda_items').delete().eq('andamento_id', andamentoId)
+  if (errAgenda) return NextResponse.json({ error: errAgenda.message }, { status: 500 })
 
   const { error } = await db.from('processo_andamentos').delete().eq('id', andamentoId)
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
+  sincronizarGoogleEmSegundoPlano()
   return new NextResponse(null, { status: 204 })
 }

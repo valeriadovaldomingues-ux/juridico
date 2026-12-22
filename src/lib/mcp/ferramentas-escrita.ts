@@ -53,7 +53,8 @@ function previa(resumo: Record<string, unknown>) {
   }
 }
 
-// Perfis que, na tela da agenda, excluem compromissos de qualquer pessoa (mesma regra de DELETE /api/agenda-items/:id).
+// Perfis que excluem por aqui compromissos de qualquer pessoa. Na tela da agenda toda a equipe exclui
+// (PAPEIS_EXCLUEM_AGENDA); o conector segue mais restrito de propósito.
 const PAPEIS_EXCLUEM_COMPROMISSO = ['administrativo', 'advogado', 'gerente', 'socio']
 
 const CONFIRMAR = { type: 'boolean', description: 'false/ausente = só mostra o resumo; true = grava (só depois do "sim" do usuário)' }

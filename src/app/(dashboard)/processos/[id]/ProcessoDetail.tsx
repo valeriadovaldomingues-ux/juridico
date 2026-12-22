@@ -29,7 +29,7 @@ import {
   ANDAMENTO_TIPO_LABELS,
   ANDAMENTO_TIPOS,
   andamentoTipoPermitidoParaRole,
-  podeEditarAndamento,
+  podeEditarAndamento, podeExcluirAndamento,
   buildAndamentosAuroraContext,
   normalizeAndamentoOrigem,
   formatarDataAndamento,
@@ -1247,7 +1247,7 @@ function AndamentosTab({
   }
 
   async function excluirAndamento(id: string) {
-    if (!confirm('Deseja excluir este andamento?')) return
+    if (!confirm('Excluir este andamento?\n\nA tarefa da agenda e as horas lançadas junto com ele também são apagadas e saem dos relatórios.')) return
     const res = await fetch(`/api/processos/andamentos/${id}`, { method: 'DELETE' })
     if (!res.ok) {
       const body = await res.json().catch(() => ({}))
@@ -1680,7 +1680,7 @@ function AndamentosTab({
                       >
                         <Pencil size={14} />
                       </button>
-                      {role === 'socio' && (
+                      {podeExcluirAndamento(role, !!atasPorAndamento[andamento.id]) && (
                         <button
                           onClick={() => excluirAndamento(andamento.id)}
                           className="rounded-lg p-2 text-[#6b7280] hover:bg-red-50 hover:text-red-600 transition-colors"

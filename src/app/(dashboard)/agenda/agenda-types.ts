@@ -27,6 +27,7 @@ export interface AgendaItem {
   prioridade: Prioridade
   processo_id?: string
   cliente_id?: string
+  andamento_id?: string | null
   opposing_party_name?: string
   responsavel?: string
   audiencia_tipo?: string | null
