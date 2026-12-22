@@ -139,3 +139,18 @@ describe('DELETE andamento', () => {
     expect((await DELETE(pedido(), params)).status).toBe(404)
   })
 })
+
+describe('DELETE andamento: se a Agenda recusar (ex.: hora já faturada)', () => {
+  it('nada é excluído e o registro no histórico é desfeito', async () => {
+    mockApiGuard.mockResolvedValue({ role: 'advogado', userId: 'u' })
+    const m = dbMemoria({
+      processo_andamentos: [{ ...existente }], agenda_items: [{ id: 'item-1', andamento_id: ID }],
+      atas_audiencia: [], processo_andamentos_historico: [],
+    }, { agenda_items: 'delete' })
+    mockService.mockReturnValue(m.db); mockCreateClient.mockResolvedValue(m.db)
+    const res = await DELETE(new NextRequest('http://localhost/api/processos/andamentos/and-1', { method: 'DELETE' }), params)
+    expect(res.status).toBe(500)
+    expect(m.tabelas.processo_andamentos).toHaveLength(1)
+    expect(m.tabelas.processo_andamentos_historico).toHaveLength(0)
+  })
+})

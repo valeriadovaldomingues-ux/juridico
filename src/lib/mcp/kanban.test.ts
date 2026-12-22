@@ -177,6 +177,15 @@ describe('excluir_compromisso (regra de perfil)', () => {
     await f('excluir_compromisso').executar({ id: ID, confirmar: true }, ctx(db, 'advogado'))
     expect(log).toEqual([{ t: 'agenda_items', op: 'delete' }])
   })
+  it('com hora já faturada ligada, só o sócio exclui (o conector passa por fora da regra do banco)', async () => {
+    const faturada = { horas: [{ id: 'h1', status_cobranca: 'faturado' }] }
+    const adv = dbFalso(item, faturada)
+    await expect(f('excluir_compromisso').executar({ id: ID, confirmar: true }, ctx(adv.db, 'advogado'))).rejects.toThrow(/faturada/)
+    expect(adv.log).toHaveLength(0)
+    const socio = dbFalso(item, faturada)
+    await f('excluir_compromisso').executar({ id: ID, confirmar: true }, ctx(socio.db, 'socio'))
+    expect(socio.log).toEqual([{ t: 'agenda_items', op: 'delete' }])
+  })
   it('estagiário só exclui o que ele mesmo criou pelo conector', async () => {
     await expect(f('excluir_compromisso').executar({ id: ID }, ctx(dbFalso(item).db, 'estagiario'))).rejects.toThrow(/só exclui por aqui/)
     const meu = { ...item, descricao: 'x\n\n[registrado via Claude por Tuane]' }

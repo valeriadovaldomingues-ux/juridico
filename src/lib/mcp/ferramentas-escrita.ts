@@ -256,7 +256,11 @@ export const FERRAMENTAS_ESCRITA: Ferramenta[] = [
         throw new Error('Seu perfil só exclui por aqui compromissos que você mesmo criou pelo conector. Este foi criado de outra forma: exclua pela tela da agenda.')
       }
       if (item.status === 'concluido') throw new Error('Este compromisso já foi concluído; para não perder o histórico, não é excluído por aqui.')
-      const { data: horas } = await ctx.db.from('agenda_time_entries').select('id, duracao_calculada_minutos, duracao_manual_minutos, usa_duracao_manual').eq('agenda_item_id', id)
+      const { data: horas } = await ctx.db.from('agenda_time_entries').select('id, status_cobranca, duracao_calculada_minutos, duracao_manual_minutos, usa_duracao_manual').eq('agenda_item_id', id)
+      // O conector grava como servidor, fora da regra do banco: a trava da hora faturada vale aqui também.
+      if (ctx.role !== 'socio' && (horas ?? []).some((h: Record<string, unknown>) => h.status_cobranca === 'faturado')) {
+        throw new Error('Há hora já faturada neste compromisso: só o sócio pode excluir.')
+      }
       const minutosHoras = (horas ?? []).reduce((t: number, h: Record<string, unknown>) => t + Number((h.usa_duracao_manual ? h.duracao_manual_minutos : h.duracao_calculada_minutos) ?? 0), 0)
       const resumo: Record<string, unknown> = { excluir: `${item.tipo}: ${item.titulo} (${item.data_inicio})`, responsavel: item.responsavel ?? null }
       if (horas?.length) resumo.atencao_horas = `Há ${horas.length} lançamento(s) de horas ligados a este compromisso (${formatarTempo(minutosHoras)}); eles também serão apagados.`
