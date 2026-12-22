@@ -5,6 +5,7 @@ import {
   Scale, Clock, AlertCircle, CheckCircle2, Download,
   Loader2, FileText, Building2, User, Printer,
   ChevronDown, ChevronRight, Newspaper,
+  Trash2,
 } from 'lucide-react'
 import { formatCurrency, formatDate, cn } from '@/lib/utils'
 import { TIPO_CFG } from '@/app/(dashboard)/agenda/agenda-types'
@@ -82,6 +83,14 @@ export default function RelatorioCliente({ cliente, profiles }: Props) {
     tipo_processo:  '',
   })
 
+  const [recarga, setRecarga] = useState(0)
+  async function apagarHora(h: { id: string; data: string; descricao: string; minutos: number }) {
+    if (!confirm(`Apagar este lançamento de horas?\n${formatDate(h.data)} · ${h.descricao} · ${formatarMinutos(h.minutos)}\nEle sai do relatório.`)) return
+    const res = await fetch(`/api/agenda-time-entries/${h.id}`, { method: 'DELETE' })
+    if (!res.ok) { alert((await res.json().catch(() => ({}))).error ?? 'Não foi possível apagar.'); return }
+    setRecarga(n => n + 1)
+  }
+
   const setFiltro = useCallback((key: keyof Filtros, val: string) => {
     setFiltros(prev => ({ ...prev, [key]: val }))
   }, [])
@@ -104,7 +113,7 @@ export default function RelatorioCliente({ cliente, profiles }: Props) {
       .catch(e => { if (!cancelled) { setError(String(e)); setLoading(false) } })
 
     return () => { cancelled = true }
-  }, [cliente.id, filtros])
+  }, [cliente.id, filtros, recarga])
 
   const hoje = new Date().toISOString().slice(0, 10)
 
@@ -415,6 +424,8 @@ export default function RelatorioCliente({ cliente, profiles }: Props) {
                       <p className="text-[10px] text-[#9ca3af] mt-0.5">{formatDate(h.data)}{h.processo_id ? '' : ' · sem processo'}{h.cobravel ? '' : ' · não cobrável'}</p>
                     </div>
                     <span className="text-[11px] font-semibold px-2.5 py-1 rounded-lg shrink-0 bg-[#f3f4f6] text-[#374151] tabular-nums">{formatarMinutos(h.minutos)}</span>
+                    <button onClick={() => apagarHora(h)} title="Apagar este lançamento" aria-label="Apagar este lançamento"
+                      className="p-1 shrink-0 text-[#9ca3af] hover:text-red-600"><Trash2 size={13} /></button>
                   </div>
                 ))}
               </div>

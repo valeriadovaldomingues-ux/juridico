@@ -62,7 +62,9 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     valor_hora: atual.valor_hora, status_cobranca: atual.status_cobranca === 'faturado' ? 'faturado' : undefined,
   })
 
-  const { data: entrada, error } = await supabase.from('agenda_time_entries').update({
+  // O banco só deixa o advogado alterar a própria hora; aqui qualquer uma pode ser corrigida (menos a já faturada).
+  const escritor = atual.status_cobranca === 'faturado' ? supabase : service
+  const { data: entrada, error } = await escritor.from('agenda_time_entries').update({
     processo_id: payload.processo_id, inicio_em: payload.inicio_em, fim_em: payload.fim_em,
     duracao_calculada_minutos: payload.duracao_calculada_minutos, duracao_manual_minutos: payload.duracao_manual_minutos,
     usa_duracao_manual: payload.usa_duracao_manual, descricao_atividade: payload.descricao_atividade, observacoes: payload.observacoes,

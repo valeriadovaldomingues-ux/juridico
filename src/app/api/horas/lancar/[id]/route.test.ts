@@ -45,6 +45,13 @@ describe('PATCH /api/horas/lancar/[id]', () => {
     expect(upd).toMatchObject({ descricao_atividade: 'Consultoria corrigida', usa_duracao_manual: true, duracao_manual_minutos: 90, processo_id: null, criado_por: 'u-orig', valor_total: 450 })
     expect(f.updates.find(u => u[0] === 'agenda_items')![1]).toMatchObject({ data_inicio: '2026-11-17', processo_id: null })
   })
+  it('grava pelo servidor, porque o banco barra o advogado na hora de outra pessoa', async () => {
+    const usuario = dbFalso(), servidor = dbFalso()
+    mockClient.mockResolvedValue(usuario.db); mockService.mockReturnValue(servidor.db)
+    expect((await PATCH(req(corpo), params)).status).toBe(200)
+    expect(servidor.updates.map(u => u[0])).toContain('agenda_time_entries')
+    expect(usuario.updates.map(u => u[0])).not.toContain('agenda_time_entries')
+  })
   it('troca o responsável por usuário ativo e atualiza o nome na agenda', async () => {
     const f = dbFalso({ perfil: { id: RESP, nome: 'Tuane Miranda' } }); mockClient.mockResolvedValue(f.db); mockService.mockReturnValue(f.db)
     expect((await PATCH(req({ ...corpo, responsavel_id: RESP }), params)).status).toBe(200)
