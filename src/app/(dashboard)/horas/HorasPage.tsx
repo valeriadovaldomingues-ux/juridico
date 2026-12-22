@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Clock3, Download, Loader2, Pencil, Plus, Search } from 'lucide-react'
+import { Clock3, Download, Loader2, Pencil, Plus, Search, Trash2 } from 'lucide-react'
 import RegistrarHorasModal from '@/components/horas/RegistrarHorasModal'
 import EditarHorasModal from '@/components/horas/EditarHorasModal'
 import SearchableCombobox from '@/components/ui/SearchableCombobox'
@@ -38,6 +38,15 @@ export default function HorasPage({ podeRegistrar = true, podeValor = false }: {
     setCarregando(false)
     if (!res.ok) { setErro((await res.json().catch(() => ({}))).error ?? 'Não foi possível buscar as horas.'); return }
     setRel(await res.json())
+  }
+
+  async function apagar(l: LinhaHoras) {
+    if (!confirm(`Apagar este lançamento de horas?\n${l.data} · ${l.atividade} · ${formatDurationMinutes(l.minutos)}\nEle sai do relatório.`)) return
+    setErro(''); setAviso('')
+    const res = await fetch(`/api/agenda-time-entries/${l.id}`, { method: 'DELETE' })
+    if (!res.ok) { setErro((await res.json().catch(() => ({}))).error ?? 'Não foi possível apagar.'); return }
+    setAviso('Lançamento apagado.')
+    buscar()
   }
 
   async function baixarPdf() {
@@ -135,7 +144,7 @@ export default function HorasPage({ podeRegistrar = true, podeValor = false }: {
                     <th className="px-5 py-2.5 font-semibold">Data</th><th className="px-3 py-2.5 font-semibold">Processo</th>
                     <th className="px-3 py-2.5 font-semibold">Atividade</th><th className="px-3 py-2.5 font-semibold">Quem fez</th>
                     <th className="px-5 py-2.5 font-semibold text-right">Tempo</th>
-                    {podeRegistrar && <th className="px-3 py-2.5 font-semibold"><span className="sr-only">Editar</span></th>}
+                    <th className="px-3 py-2.5 font-semibold"><span className="sr-only">Editar ou apagar</span></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--color-border)]">
@@ -146,14 +155,18 @@ export default function HorasPage({ podeRegistrar = true, podeValor = false }: {
                       <td className="px-3 py-2.5">{l.atividade}</td>
                       <td className="px-3 py-2.5 text-[var(--color-ink-2)]">{l.responsavel}</td>
                       <td className="px-5 py-2.5 text-right tabular-nums">{formatDurationMinutes(l.minutos)}</td>
-                      {podeRegistrar && (
-                        <td className="px-3 py-2.5 text-right">
+                      <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                        {podeRegistrar && (
                           <button onClick={() => { setAviso(''); setEditando(l) }} title="Editar este lançamento" aria-label="Editar este lançamento"
                             className="p-1.5 rounded-lg text-[var(--color-ink-3)] hover:text-[var(--color-ink)] hover:bg-[var(--color-surface-warm)]">
                             <Pencil size={14} />
                           </button>
-                        </td>
-                      )}
+                        )}
+                        <button onClick={() => apagar(l)} title="Apagar este lançamento" aria-label="Apagar este lançamento"
+                          className="p-1.5 rounded-lg text-[var(--color-ink-3)] hover:text-red-600 hover:bg-red-50">
+                          <Trash2 size={14} />
+                        </button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>

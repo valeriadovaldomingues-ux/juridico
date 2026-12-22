@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { apiGuard } from '@/lib/auth/api-guard'
 import { createClient } from '@/lib/supabase/server'
+import { createServiceClient } from '@/lib/supabase/service'
 import { isUUID } from '@/lib/portal/validate'
 import {
   createAgendaTimeEntryPayload,
@@ -10,6 +11,7 @@ import { podeVerValorHoras, semValorDeHoras } from '@/lib/horas/valores'
 import type { UserRole, AgendaTimeEntry } from '@/types'
 
 const WRITE_ALLOWED: UserRole[] = ['administrativo', 'advogado', 'gerente', 'socio']
+const EXCLUEM_HORAS: UserRole[] = ['estagiario', ...WRITE_ALLOWED]
 
 function parseOptionalUUID(value: unknown, field: string) {
   if (value === undefined) return undefined
@@ -152,8 +154,11 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   }
 }
 
+// DELETE — apaga só o lançamento de horas (a tarefa da Agenda e o andamento continuam). Qualquer pessoa da
+// equipe que lança horas apaga o que foi lançado errado ou em duplicidade, mesmo que de outra; hora já
+// faturada, só o sócio. Antes de apagar, fica cópia em agenda_exclusoes_log.
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const auth = await apiGuard(WRITE_ALLOWED)
+  const auth = await apiGuard(EXCLUEM_HORAS)
   if (auth instanceof NextResponse) return auth
 
   const { id } = await params
@@ -162,25 +167,24 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
   }
 
   const supabase = await createClient()
-  const { data: current, error: currentError } = await supabase
-    .from('agenda_time_entries')
-    .select('criado_por')
-    .eq('id', id)
-    .single()
+  const { data: atual, error: erroAtual } = await supabase.from('agenda_time_entries').select('*').eq('id', id).maybeSingle()
+  if (erroAtual) return NextResponse.json({ error: erroAtual.message }, { status: 500 })
+  if (!atual) return NextResponse.json({ error: 'Este lançamento já não existe.' }, { status: 404 })
 
-  if (currentError || !current) {
-    return NextResponse.json({ error: 'Lançamento não encontrado' }, { status: 404 })
+  if (atual.status_cobranca === 'faturado' && auth.role !== 'socio') {
+    return NextResponse.json({ error: 'Esta hora já foi faturada: só o sócio pode excluir.' }, { status: 409 })
   }
 
-  if (auth.role === 'advogado' && current.criado_por !== auth.userId) {
-    return NextResponse.json({ error: 'Sem permissão para excluir este lançamento' }, { status: 403 })
-  }
+  const db = createServiceClient() // a regra do banco só deixa o advogado apagar a própria hora
+  const { error: erroCopia } = await db.from('agenda_exclusoes_log').insert({
+    agenda_item_id: atual.agenda_item_id ?? null, item: {}, horas: [atual], excluido_por: auth.userId,
+  })
+  if (erroCopia) return NextResponse.json({ error: 'Não foi possível guardar a cópia. Nada foi excluído.' }, { status: 500 })
 
-  const { error } = await supabase.from('agenda_time_entries').delete().eq('id', id)
+  const { error } = await db.from('agenda_time_entries').delete().eq('id', id)
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 })
   }
 
   return new NextResponse(null, { status: 204 })
 }
-
