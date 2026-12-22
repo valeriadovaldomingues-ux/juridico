@@ -9,6 +9,7 @@ import {
   normalizeAndamentoOrigem,
   normalizeAndamentoTipo,
   podeEditarAndamento,
+  podeExcluirAndamento,
 } from './andamentos'
 
 describe('andamentos helpers', () => {
@@ -61,6 +62,17 @@ describe('podeEditarAndamento', () => {
     for (const role of ['administrativo', 'comercial', 'cliente'] as const) {
       expect(podeEditarAndamento(role, { tipo: 'observacao' })).toBe(false)
     }
+  })
+})
+
+describe('podeExcluirAndamento', () => {
+  it('quem edita também exclui (o erro tem que poder sair dos relatórios)', () => {
+    for (const role of ['socio', 'advogado', 'gerente', 'estagiario'] as const) expect(podeExcluirAndamento(role, false)).toBe(true)
+    for (const role of ['administrativo', 'comercial', 'cliente'] as const) expect(podeExcluirAndamento(role, false)).toBe(false)
+  })
+  it('com ata de audiência, só o sócio', () => {
+    expect(podeExcluirAndamento('socio', true)).toBe(true)
+    for (const role of ['advogado', 'gerente', 'estagiario'] as const) expect(podeExcluirAndamento(role, true)).toBe(false)
   })
 })
 

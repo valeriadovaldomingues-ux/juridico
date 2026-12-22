@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest, NextResponse } from 'next/server'
 
-const { mockApiGuard, mockService } = vi.hoisted(() => ({ mockApiGuard: vi.fn(), mockService: vi.fn() }))
+const { mockApiGuard, mockService, mockCreateClient } = vi.hoisted(() => ({ mockApiGuard: vi.fn(), mockService: vi.fn(), mockCreateClient: vi.fn() }))
 vi.mock('@/lib/auth/api-guard', () => ({ apiGuard: mockApiGuard }))
 vi.mock('@/lib/supabase/service', () => ({ createServiceClient: mockService }))
+vi.mock('@/lib/supabase/server', () => ({ createClient: mockCreateClient }))
+vi.mock('@/lib/google/agenda-disparo', () => ({ sincronizarGoogleEmSegundoPlano: vi.fn() }))
 
+import { dbMemoria } from '@/lib/agenda/testing/db-memoria'
 import { DELETE, PATCH } from './route'
 
 const ID = 'and-1'
@@ -90,12 +93,49 @@ describe('PATCH andamento: histórico primeiro', () => {
 })
 
 describe('DELETE andamento', () => {
-  it('só o sócio exclui, e a exclusão fica no histórico', async () => {
-    mockApiGuard.mockResolvedValue({ role: 'socio', userId: 'u-socio' })
-    const f = dbFalso(existente); mockService.mockReturnValue(f.db)
-    const res = await DELETE(new NextRequest('http://localhost/x', { method: 'DELETE' }), params)
-    expect(res.status).toBe(204)
-    expect(f.hist[0]).toMatchObject({ acao: 'exclusao', feito_por: 'u-socio', antes: { titulo: 'Titulo com erro' } })
-    expect(f.removidos).toContain(`processo_andamentos:${ID}`)
+  const pedido = () => new NextRequest('http://localhost/x', { method: 'DELETE' })
+  function preparar(extra: Record<string, Record<string, unknown>[]> = {}, falhas?: Parameters<typeof dbMemoria>[1]) {
+    const banco = dbMemoria({
+      processo_andamentos: [{ ...existente }],
+      agenda_items: [{ id: 'item-1', andamento_id: ID }, { id: 'item-2', andamento_id: null }],
+      ...extra,
+    }, falhas)
+    mockService.mockReturnValue(banco.db)
+    mockCreateClient.mockResolvedValue(banco.db)
+    return banco.tabelas
+  }
+
+  it.each(['socio', 'advogado', 'gerente', 'estagiario'])('%s exclui: saem o andamento e a tarefa das horas, e fica no histórico', async role => {
+    mockApiGuard.mockResolvedValue({ role, userId: 'u-x' })
+    const t = preparar()
+    expect((await DELETE(pedido(), params)).status).toBe(204)
+    expect(mockApiGuard.mock.calls[0][0]).toEqual(['socio', 'advogado', 'gerente', 'estagiario'])
+    expect(t.processo_andamentos).toHaveLength(0)
+    expect(t.agenda_items.map(i => i.id)).toEqual(['item-2'])
+    expect(t.processo_andamentos_historico[0]).toMatchObject({ acao: 'exclusao', feito_por: 'u-x', antes: { titulo: 'Titulo com erro' } })
+  })
+
+  it('andamento com ata de audiência: só o sócio exclui', async () => {
+    mockApiGuard.mockResolvedValue({ role: 'advogado', userId: 'u' })
+    const t = preparar({ atas_audiencia: [{ id: 'ata-1', andamento_id: ID }] })
+    expect((await DELETE(pedido(), params)).status).toBe(403)
+    expect(t.processo_andamentos).toHaveLength(1)
+    expect(t.agenda_items).toHaveLength(2)
+    mockApiGuard.mockResolvedValue({ role: 'socio', userId: 's' })
+    expect((await DELETE(pedido(), params)).status).toBe(204)
+  })
+
+  it('se o histórico falhar, não apaga nada', async () => {
+    mockApiGuard.mockResolvedValue({ role: 'advogado', userId: 'u' })
+    const t = preparar({}, { processo_andamentos_historico: 'insert' })
+    expect((await DELETE(pedido(), params)).status).toBe(500)
+    expect(t.processo_andamentos).toHaveLength(1)
+    expect(t.agenda_items).toHaveLength(2)
+  })
+
+  it('andamento inexistente responde 404', async () => {
+    mockApiGuard.mockResolvedValue({ role: 'advogado', userId: 'u' })
+    preparar({ processo_andamentos: [] })
+    expect((await DELETE(pedido(), params)).status).toBe(404)
   })
 })

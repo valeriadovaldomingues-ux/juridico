@@ -3,6 +3,7 @@ import { getSessionProfile } from '@/lib/auth/guards'
 import AgendaPage from './AgendaPage'
 import type { UserRole } from '@/types'
 import { semValorDeHoras } from '@/lib/horas/valores'
+import { PAPEIS_EXCLUEM_AGENDA } from '@/lib/agenda/exclusao'
 
 const SETUP_SQL = `CREATE TABLE IF NOT EXISTS public.agenda_items (
   id          uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -48,7 +49,7 @@ export default async function AgendaRoute() {
   const session = await getSessionProfile()
   const role = session?.profile.role ?? null
   const userId = session?.userId ?? ''
-  const canDelete = session ? ['administrativo', 'advogado', 'gerente', 'socio'].includes(session.profile.role) : false
+  const canDelete = session ? PAPEIS_EXCLUEM_AGENDA.includes(session.profile.role) : false
   const canManageTimeEntries = session ? ['administrativo', 'advogado', 'gerente', 'socio'].includes(session.profile.role) : false
   const canViewTimeReports = session ? ['gerente', 'socio'].includes(session.profile.role) : false
 

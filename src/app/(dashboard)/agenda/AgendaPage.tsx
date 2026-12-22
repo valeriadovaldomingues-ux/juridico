@@ -14,6 +14,7 @@ import {
 import AgendaModal from './AgendaModal'
 import PautaAudienciasButton from './PautaAudienciasButton'
 import { separarAnteriores } from '@/lib/agenda/anteriores'
+import { mensagemConfirmacaoExclusao } from '@/lib/agenda/exclusao'
 import { exigeHoras, lancamentoDoItem, lerMinutos } from '@/lib/agenda/horas-obrigatorias'
 import { ehAudienciaOuPericia, erroProcessoDaAudiencia, normalizarCamposAudiencia } from '@/lib/agenda/audiencia'
 import ListView  from './views/ListView'
@@ -240,7 +241,7 @@ export default function AgendaPage({
       return
     }
 
-    const ok = window.confirm('Tem certeza que deseja excluir este evento?')
+    const ok = window.confirm(mensagemConfirmacaoExclusao(item))
     if (!ok) return
 
     setDeletingId(item.id)
