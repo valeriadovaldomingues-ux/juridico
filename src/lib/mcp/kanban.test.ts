@@ -7,14 +7,14 @@ const f = (n: string) => [...FERRAMENTAS, ...FERRAMENTAS_ESCRITA].find(x => x.na
 const ctx = (db: unknown, role = 'advogado') => ({ db, userId: 'u1', nome: 'Tuane', role, podeEscrever: true }) as never
 
 type Registro = { t: string; op: string; v?: unknown; filtros?: Array<[string, unknown]> }
-function dbFalso(cartao: Record<string, unknown> | null, opcoes: { perfis?: unknown[]; horas?: unknown[]; listas?: unknown[] } = {}) {
+function dbFalso(cartao: Record<string, unknown> | null, opcoes: { perfis?: unknown[]; horas?: unknown[]; listas?: unknown[]; erroHoras?: boolean } = {}) {
   const log: Registro[] = []
   const db = {
     from: (t: string) => {
       const c: Record<string, unknown> = {}
       for (const m of ['eq', 'neq', 'ilike', 'order', 'limit', 'select']) c[m] = () => c
       c.maybeSingle = async () => ({ data: t === 'kanban_tasks' || t === 'agenda_items' ? cartao : null, error: null })
-      c.then = (r: (v: unknown) => void) => r({ data: t === 'profiles' ? (opcoes.perfis ?? []) : t === 'agenda_time_entries' ? (opcoes.horas ?? []) : t === 'trello_list_mappings' ? (opcoes.listas ?? []) : (cartao ? [cartao] : []), error: null })
+      c.then = (r: (v: unknown) => void) => r(t === 'agenda_time_entries' && opcoes.erroHoras ? { data: null, error: { message: 'x' } } : { data: t === 'profiles' ? (opcoes.perfis ?? []) : t === 'agenda_time_entries' ? (opcoes.horas ?? []) : t === 'trello_list_mappings' ? (opcoes.listas ?? []) : (cartao ? [cartao] : []), error: null })
       c.insert = (v: unknown) => { log.push({ t, op: 'insert', v }); return { select: () => ({ single: async () => ({ data: { id: 'novo' }, error: null }) }), then: (r: (v: unknown) => void) => r({ error: null }) } }
       c.update = (v: unknown) => {
         const reg: Registro = { t, op: 'update', v, filtros: [] }; log.push(reg)
@@ -185,6 +185,11 @@ describe('excluir_compromisso (regra de perfil)', () => {
     const socio = dbFalso(item, faturada)
     await f('excluir_compromisso').executar({ id: ID, confirmar: true }, ctx(socio.db, 'socio'))
     expect(socio.log).toEqual([{ t: 'agenda_items', op: 'delete' }])
+  })
+  it('se não der para conferir as horas, não exclui nada', async () => {
+    const { db, log } = dbFalso(item, { erroHoras: true })
+    await expect(f('excluir_compromisso').executar({ id: ID, confirmar: true }, ctx(db, 'advogado'))).rejects.toThrow(/conferir as horas/)
+    expect(log).toHaveLength(0)
   })
   it('estagiário só exclui o que ele mesmo criou pelo conector', async () => {
     await expect(f('excluir_compromisso').executar({ id: ID }, ctx(dbFalso(item).db, 'estagiario'))).rejects.toThrow(/só exclui por aqui/)

@@ -256,7 +256,8 @@ export const FERRAMENTAS_ESCRITA: Ferramenta[] = [
         throw new Error('Seu perfil só exclui por aqui compromissos que você mesmo criou pelo conector. Este foi criado de outra forma: exclua pela tela da agenda.')
       }
       if (item.status === 'concluido') throw new Error('Este compromisso já foi concluído; para não perder o histórico, não é excluído por aqui.')
-      const { data: horas } = await ctx.db.from('agenda_time_entries').select('id, status_cobranca, duracao_calculada_minutos, duracao_manual_minutos, usa_duracao_manual').eq('agenda_item_id', id)
+      const { data: horas, error: erroHoras } = await ctx.db.from('agenda_time_entries').select('id, status_cobranca, duracao_calculada_minutos, duracao_manual_minutos, usa_duracao_manual').eq('agenda_item_id', id)
+      if (erroHoras) throw new Error('Não foi possível conferir as horas deste compromisso. Nada foi excluído.')
       // O conector grava como servidor, fora da regra do banco: a trava da hora faturada vale aqui também.
       if (ctx.role !== 'socio' && (horas ?? []).some((h: Record<string, unknown>) => h.status_cobranca === 'faturado')) {
         throw new Error('Há hora já faturada neste compromisso: só o sócio pode excluir.')
