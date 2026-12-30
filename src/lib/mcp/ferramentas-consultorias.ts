@@ -138,7 +138,7 @@ export const CONSULTORIAS_ESCRITA: Ferramenta[] = [
       const pergunta = texto(args.pergunta, MAX_TEXTO)
       const resposta = texto(args.resposta, MAX_TEXTO)
 
-      const { data: cliente, error: eCli } = await ctx.db.from('clientes').select('id, nome').eq('id', clienteId).maybeSingle()
+      const { data: cliente, error: eCli } = await ctx.db.from('clientes').select('id, nome').eq('id', clienteId).is('arquivado_em', null).maybeSingle()
       if (eCli) throw new Error(eCli.message)
       if (!cliente) throw new Error('Cliente não encontrado.')
 

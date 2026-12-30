@@ -12,7 +12,7 @@ function dbFalso(doDia: unknown[] = []) {
     rpc: () => ({}),
     from: (t: string) => {
       const c: Record<string, unknown> = {}
-      for (const m of ['eq', 'gte', 'lte', 'ilike', 'limit', 'order']) c[m] = () => c
+      for (const m of ['eq', 'is', 'gte', 'lte', 'ilike', 'limit', 'order']) c[m] = () => c
       c.select = () => c
       c.maybeSingle = async () => ({ data: t === 'processos' ? { id: PROC, numero_processo: '0001', titulo: 'Proc', cliente_id: 'c1' } : null, error: null })
       c.insert = (v: unknown) => { inserts.push([t, v]); return { select: () => ({ single: async () => ({ data: { id: `novo-${t}` }, error: null }) }) } }
@@ -118,7 +118,7 @@ describe('lancar_horas: consultoria sem processo (só o cliente)', () => {
   })
   it('recusa andamento_id sem processo e cliente inexistente', async () => {
     await expect(lancar.executar({ cliente_id: CLI, descricao: 'x', minutos: 30, andamento_id: PROC }, ctx(dbCliente().db))).rejects.toThrow(/só vale com processo/)
-    const vazio = { from: () => { const c: Record<string, unknown> = {}; c.select = () => c; c.eq = () => c; c.maybeSingle = async () => ({ data: null, error: null }); return c } }
+    const vazio = { from: () => { const c: Record<string, unknown> = {}; c.select = () => c; c.eq = () => c; c.is = () => c; c.maybeSingle = async () => ({ data: null, error: null }); return c } }
     await expect(lancar.executar({ cliente_id: CLI, descricao: 'x', minutos: 30 }, ctx(vazio))).rejects.toThrow(/Cliente não encontrado/)
   })
 })
@@ -127,7 +127,7 @@ describe('buscar_clientes', () => {
   const busca = FERRAMENTAS.find(f => f.name === 'buscar_clientes')!
   it('exige 2 caracteres e devolve id, nome e documento', async () => {
     await expect(busca.executar({ texto: 'a' }, { db: {} as never, userId: 'u', nome: 'x' })).rejects.toThrow(/2 caracteres/)
-    const db = { from: () => { const c: Record<string, unknown> = {}; for (const m of ['select', 'or', 'order']) c[m] = () => c; c.limit = async () => ({ data: [{ id: 'c1', nome: 'GOLD CURSOS', cpf_cnpj: null }], error: null }); return c } }
+    const db = { from: () => { const c: Record<string, unknown> = {}; for (const m of ['select', 'is', 'or', 'order']) c[m] = () => c; c.limit = async () => ({ data: [{ id: 'c1', nome: 'GOLD CURSOS', cpf_cnpj: null }], error: null }); return c } }
     expect(await busca.executar({ texto: 'gold' }, { db: db as never, userId: 'u', nome: 'x' })).toEqual([{ id: 'c1', nome: 'GOLD CURSOS', cpf_cnpj: null }])
   })
 })

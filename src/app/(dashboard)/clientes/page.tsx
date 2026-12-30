@@ -1,4 +1,5 @@
 import { listarEquipe } from '@/lib/equipe/listar'
+import { getSessionProfile } from '@/lib/auth/guards'
 import { createClient } from '@/lib/supabase/server'
 import { createClient as svcClient }  from '@supabase/supabase-js'
 
@@ -18,11 +19,13 @@ import type { Cliente } from '@/types'
 
 export default async function ClientesPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const params = await searchParams
+  const ehSocio = (await getSessionProfile())?.profile.role === 'socio'
   const supabase = await createClient()
 
   let query = supabase
     .from('clientes')
     .select('*, responsavel:profiles!responsavel_id(id, nome, role)')
+    .is('arquivado_em', null)
     .order('nome', { ascending: true })
 
   if (params.nome?.trim()) {
@@ -74,6 +77,14 @@ export default async function ClientesPage({ searchParams }: { searchParams: Pro
           </p>
         </div>
         <div className="flex items-center gap-2">
+        {ehSocio && (
+          <Link
+            href="/clientes/unificar"
+            className="flex items-center gap-2 px-4 py-3 border border-[var(--color-border)] text-[var(--color-ink)] text-[13px] font-semibold rounded-xl hover:bg-white transition-colors"
+          >
+            Unificar cadastros
+          </Link>
+        )}
         <Link
           href="/clientes/empresas-por-dono"
           className="flex items-center gap-2 px-4 py-3 border border-[var(--color-border)] text-[var(--color-ink)] text-[13px] font-semibold rounded-xl hover:bg-white transition-colors"

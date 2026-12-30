@@ -25,7 +25,7 @@ function banco(estado: Estado) {
       let op = 'select'
       let linha: Record<string, unknown> | null = null
       const b: Record<string, unknown> = {
-        select: () => b, not: () => b, order: () => b, eq: () => b, range: () => b,
+        select: () => b, not: () => b, is: () => b, order: () => b, eq: () => b, range: () => b,
         insert: (l: Record<string, unknown>) => { op = 'insert'; linha = l; return b },
         single: () => b,
         then: (res: (v: unknown) => unknown, rej: (e: unknown) => unknown) => Promise.resolve().then(() => {
