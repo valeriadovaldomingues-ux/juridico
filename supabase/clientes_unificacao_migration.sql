@@ -1,5 +1,5 @@
 -- Unificação de clientes duplicados (30/12/2026, pedido da Valéria).
--- Regras: só sócio; tudo numa transação; completa apenas campos vazios (divergência = escolha);
+-- Regras: sócio, advogado, gerente e estagiário (com acesso ativo ao portal, só sócio); tudo numa transação; completa apenas campos vazios (divergência = escolha);
 -- não altera valores, datas nem situação de horas e cobranças; arquiva (não apaga) o que sai;
 -- registra o que foi movido para permitir desfazer. Testes: supabase/tests/unificar_clientes.test.sql
 
@@ -287,8 +287,13 @@ declare
   previa jsonb; f clientes; s clientes; novo clientes; v record; d jsonb; ids jsonb;
   movidos jsonb := '{}'; patch jsonb; desmarcados jsonb := '[]'; registro uuid;
 begin
-  if not exists (select 1 from profiles where id = p_usuario and role = 'socio' and ativo) then
-    raise exception 'só sócio pode unificar clientes' using errcode = '42501';
+  if not exists (select 1 from profiles where id = p_usuario and role in ('socio', 'advogado', 'gerente', 'estagiario') and ativo) then
+    raise exception 'só sócio e equipe jurídica podem unificar clientes' using errcode = '42501';
+  end if;
+  -- quem vê o quê no portal do cliente é decisão de sócio
+  if exists (select 1 from portal_acessos where cliente_id in (p_fica, p_sai) and ativo)
+     and not exists (select 1 from profiles where id = p_usuario and role = 'socio') then
+    raise exception 'um destes cadastros tem acesso ao portal do cliente: só sócio pode unificar' using errcode = '42501';
   end if;
   perform 1 from clientes where id in (p_fica, p_sai) order by id for update;
   previa := unificacao_prever(p_fica, p_sai);
@@ -352,12 +357,16 @@ declare
   u clientes_unificacoes; f clientes; novo clientes; chave text; ids jsonb; tabela text; coluna text;
   campo text; voltaram int; faltaram int := 0; mantidos text[] := '{}'; restaurar jsonb := '{}';
 begin
-  if not exists (select 1 from profiles where id = p_usuario and role = 'socio' and ativo) then
-    raise exception 'só sócio pode desfazer uma unificação' using errcode = '42501';
+  if not exists (select 1 from profiles where id = p_usuario and role in ('socio', 'advogado', 'gerente', 'estagiario') and ativo) then
+    raise exception 'só sócio e equipe jurídica podem desfazer uma unificação' using errcode = '42501';
   end if;
   select * into u from clientes_unificacoes where id = p_id for update;
   if u.id is null then raise exception 'unificação não encontrada'; end if;
   if u.desfeito_em is not null then raise exception 'esta unificação já foi desfeita'; end if;
+  if exists (select 1 from portal_acessos where cliente_id in (u.cliente_fica, u.cliente_sai) and ativo)
+     and not exists (select 1 from profiles where id = p_usuario and role = 'socio') then
+    raise exception 'um destes cadastros tem acesso ao portal do cliente: só sócio pode desfazer' using errcode = '42501';
+  end if;
   perform 1 from clientes where id in (u.cliente_fica, u.cliente_sai) order by id for update;
   select * into f from clientes where id = u.cliente_fica;
   if f.arquivado_em is not null then

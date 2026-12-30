@@ -16,9 +16,10 @@ beforeEach(() => {
 })
 
 describe('desfazer unificação (API)', () => {
-  it('só sócio', async () => {
+  it('sócio e equipe jurídica; os demais não', async () => {
     mockApiGuard.mockResolvedValue(NextResponse.json({ error: 'Sem permissão' }, { status: 403 }))
     expect((await post({ id: ID })).status).toBe(403)
+    expect(mockApiGuard).toHaveBeenCalledWith(['socio', 'advogado', 'gerente', 'estagiario'])
     expect(mockRpc).not.toHaveBeenCalled()
   })
 

@@ -1,5 +1,8 @@
 // Textos e tipos da unificação de clientes, usados pelo servidor e pela tela.
 
+/** Quem pode unificar e desfazer. A mesma regra está nas funções do banco. */
+export const PAPEIS_UNIFICACAO: ('socio' | 'advogado' | 'gerente' | 'estagiario')[] = ['socio', 'advogado', 'gerente', 'estagiario']
+
 export type Divergencia = { campo: string; fica: unknown; sai: unknown }
 
 export type ResumoCadastro = { id: string; nome: string; cpf_cnpj: string | null; criado_em: string | null }
@@ -12,7 +15,7 @@ export type Previa = {
   ja_tem: Record<string, number>
   preencher: Record<string, unknown>
   divergencias: Divergencia[]
-  horas_faturadas: { quantidade: number; valor: number }
+  horas_faturadas: { quantidade: number; valor?: number } // valor só vai para sócio
   bloqueios: string[]
   avisos: string[]
   codigo: string

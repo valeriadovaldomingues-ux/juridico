@@ -16,10 +16,12 @@ import Link from 'next/link'
 import { Plus, Users } from 'lucide-react'
 import ClientesTable from './ClientesTable'
 import type { Cliente } from '@/types'
+import { PAPEIS_UNIFICACAO } from '@/lib/clientes/unificacao'
 
 export default async function ClientesPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const params = await searchParams
-  const ehSocio = (await getSessionProfile())?.profile.role === 'socio'
+  const papel = (await getSessionProfile())?.profile.role
+  const podeUnificar = PAPEIS_UNIFICACAO.some(p => p === papel)
   const supabase = await createClient()
 
   let query = supabase
@@ -77,7 +79,7 @@ export default async function ClientesPage({ searchParams }: { searchParams: Pro
           </p>
         </div>
         <div className="flex items-center gap-2">
-        {ehSocio && (
+        {podeUnificar && (
           <Link
             href="/clientes/unificar"
             className="flex items-center gap-2 px-4 py-3 border border-[var(--color-border)] text-[var(--color-ink)] text-[13px] font-semibold rounded-xl hover:bg-white transition-colors"

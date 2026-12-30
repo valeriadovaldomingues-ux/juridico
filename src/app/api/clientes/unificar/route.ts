@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { apiGuard } from '@/lib/auth/api-guard'
 import { createServiceClient } from '@/lib/supabase/service'
-import { UUID, type ItemHistorico, type Previa } from '@/lib/clientes/unificacao'
+import { PAPEIS_UNIFICACAO, UUID, type ItemHistorico, type Previa } from '@/lib/clientes/unificacao'
 
 export const dynamic = 'force-dynamic'
 
@@ -27,6 +27,15 @@ async function comNomes(db: Db, previa: Previa): Promise<Previa> {
   return previa
 }
 
+/** Para quem não é sócio: sem o valor das horas, e avisa já na prévia o bloqueio do portal. */
+async function paraNaoSocio(db: Db, previa: Previa, ids: string[]): Promise<Previa> {
+  delete previa.horas_faturadas?.valor
+  const { data, error } = await db.from('portal_acessos').select('id').in('cliente_id', ids).eq('ativo', true).limit(1)
+  if (error) throw new Error(error.message)
+  if (data?.length) previa.bloqueios.push('Um destes cadastros tem acesso ao portal do cliente: só sócio pode unificar.')
+  return previa
+}
+
 async function historico(db: Db): Promise<ItemHistorico[]> {
   const { data, error } = await db.from('clientes_unificacoes')
     .select('id, feito_em, feito_por, cliente_fica, cliente_sai, movidos, desfeito_em')
@@ -48,7 +57,7 @@ async function historico(db: Db): Promise<ItemHistorico[]> {
 
 /** ?fica=&sai= devolve a prévia (nada é gravado); sem parâmetros, o histórico. */
 export async function GET(req: Request) {
-  const auth = await apiGuard(['socio'])
+  const auth = await apiGuard(PAPEIS_UNIFICACAO)
   if (auth instanceof NextResponse) return auth
   const params = new URL(req.url).searchParams
   const fica = params.get('fica'), sai = params.get('sai')
@@ -64,11 +73,13 @@ export async function GET(req: Request) {
   if (!UUID.test(fica ?? '') || !UUID.test(sai ?? '')) return erro('Escolha os dois cadastros.')
   const { data, error } = await db.rpc('unificacao_prever', { p_fica: fica, p_sai: sai })
   if (error) return erro(error.message)
-  return NextResponse.json({ previa: await comNomes(db, data as Previa) })
+  let previa = data as Previa
+  if (auth.role !== 'socio') previa = await paraNaoSocio(db, previa, [fica!, sai!])
+  return NextResponse.json({ previa: await comNomes(db, previa) })
 }
 
 export async function POST(req: Request) {
-  const auth = await apiGuard(['socio'])
+  const auth = await apiGuard(PAPEIS_UNIFICACAO)
   if (auth instanceof NextResponse) return auth
   const corpo = await req.json().catch(() => null)
   if (!corpo || !UUID.test(corpo.fica ?? '') || !UUID.test(corpo.sai ?? '') || typeof corpo.codigo !== 'string') {

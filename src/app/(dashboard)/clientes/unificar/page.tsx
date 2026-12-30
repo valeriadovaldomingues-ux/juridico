@@ -1,11 +1,12 @@
 import Link from 'next/link'
 import { ArrowLeft } from 'lucide-react'
 import { requireRole } from '@/lib/auth/guards'
+import { PAPEIS_UNIFICACAO } from '@/lib/clientes/unificacao'
 import UnificarClientes from './UnificarClientes'
 
-// Junta dois cadastros do mesmo cliente. Só sócio.
+// Junta dois cadastros do mesmo cliente. Sócio e equipe jurídica.
 export default async function UnificarClientesPage() {
-  await requireRole(['socio'])
+  await requireRole(PAPEIS_UNIFICACAO)
   return (
     <div className="internal-page space-y-5 max-w-3xl">
       <div className="flex items-center gap-3">
