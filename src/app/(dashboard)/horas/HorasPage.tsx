@@ -26,10 +26,11 @@ export default function HorasPage({ podeRegistrar = true, podeValor = false }: {
   const [de, setDe] = useState(primeiroDiaDoMes())
   const [ate, setAte] = useState(hoje())
   const [rel, setRel] = useState<RelatorioHoras | null>(null)
+  const [interessado, setInteressado] = useState(true)
   const [carregando, setCarregando] = useState(false)
   const [erro, setErro] = useState('')
 
-  const query = () => new URLSearchParams({ cliente_id: clienteId, de, ate }).toString()
+  const query = () => new URLSearchParams({ cliente_id: clienteId, de, ate, interessado: interessado ? '1' : '0' }).toString()
 
   async function buscar() {
     if (!clienteId) { setErro('Escolha o cliente.'); return }
@@ -76,7 +77,7 @@ export default function HorasPage({ podeRegistrar = true, podeValor = false }: {
       {editando && rel && (
         <EditarHorasModal
           linha={editando}
-          cliente={rel.cliente}
+          cliente={editando.clienteAtendido ?? rel.cliente}
           onClose={() => setEditando(null)}
           onSalvo={() => { setEditando(null); setAviso('Lançamento atualizado.'); buscar() }}
         />
@@ -118,6 +119,11 @@ export default function HorasPage({ podeRegistrar = true, podeValor = false }: {
         </button>
       </div>
 
+      <label className="flex items-center gap-2 text-[13px] text-[var(--color-ink-2)]">
+        <input type="checkbox" checked={interessado} onChange={e => { setInteressado(e.target.checked); setRel(null) }} />
+        Incluir processos em que o cliente aparece como interessado
+      </label>
+
       {erro && <p className="text-[13px] text-red-600 bg-red-50 px-4 py-3 rounded-xl">{erro}</p>}
 
       {rel && (
@@ -133,6 +139,12 @@ export default function HorasPage({ podeRegistrar = true, podeValor = false }: {
               <Download size={14} /> Gerar PDF para o cliente
             </button>
           </div>
+
+          {rel.repetidas > 0 && (
+            <p className="px-5 py-3 text-[12px] text-amber-800 bg-amber-50">
+              {rel.repetidas} hora{rel.repetidas !== 1 ? 's parecem lançadas' : ' parece lançada'} duas vezes (marcadas como “repetida?”). Confira e apague ou ajuste antes de gerar o PDF.
+            </p>
+          )}
 
           {rel.linhas.length === 0 ? (
             <p className="px-5 py-10 text-center text-[13px] text-[var(--color-ink-3)]">Nenhuma hora lançada para este cliente no período.</p>
@@ -152,7 +164,11 @@ export default function HorasPage({ podeRegistrar = true, podeValor = false }: {
                     <tr key={l.id}>
                       <td className="px-5 py-2.5 whitespace-nowrap">{l.data}</td>
                       <td className="px-3 py-2.5 font-mono text-[12px] text-[var(--color-ink-2)]">{l.processo ?? '—'}</td>
-                      <td className="px-3 py-2.5">{l.atividade}</td>
+                      <td className="px-3 py-2.5">
+                        {l.atividade}
+                        {l.clienteAtendido && <span className="block text-[11px] text-[var(--color-ink-3)]">Empresa: {l.clienteAtendido}</span>}
+                        {l.repetida && <span className="ml-1 text-[11px] font-semibold text-amber-700">repetida?</span>}
+                      </td>
                       <td className="px-3 py-2.5 text-[var(--color-ink-2)]">{l.responsavel}</td>
                       <td className="px-5 py-2.5 text-right tabular-nums">{formatDurationMinutes(l.minutos)}</td>
                       <td className="px-3 py-2.5 text-right whitespace-nowrap">

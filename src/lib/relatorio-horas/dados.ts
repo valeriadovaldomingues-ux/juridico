@@ -4,6 +4,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { calculateEffectiveMinutes } from '@/lib/agenda-time-entries'
+import { todasAsLinhas } from '@/lib/supabase/todas-as-linhas'
 
 export interface LinhaHoras {
   id: string
@@ -21,6 +22,8 @@ export interface LinhaHoras {
   usaDuracaoManual: boolean
   horaInicio: string | null // HH:MM (Brasília), só quando o lançamento tem início e fim
   horaFim: string | null
+  clienteAtendido: string | null // empresa da hora, quando ela veio porque o cliente é interessado no processo
+  repetida: boolean              // parece a mesma hora lançada duas vezes (mesmo dia, tempo e pessoa)
 }
 
 export interface RelatorioHoras {
@@ -29,6 +32,7 @@ export interface RelatorioHoras {
   ate: string             // YYYY-MM-DD
   linhas: LinhaHoras[]
   totalMinutos: number
+  repetidas: number
   porResponsavel: { nome: string; minutos: number }[]
 }
 
@@ -52,6 +56,27 @@ export function totaisPorResponsavel(linhas: Pick<LinhaHoras, 'responsavel' | 'm
   return [...mapa.entries()].map(([nome, minutos]) => ({ nome, minutos })).sort((a, b) => b.minutos - a.minutos)
 }
 
+/** Marca os pares (uma hora própria e uma de interessado) com mesmo dia, tempo e pessoa; devolve quantos pares. */
+function marcarRepetidas(linhas: LinhaHoras[]): number {
+  const chave = (l: LinhaHoras) => `${l.dataISO}|${l.minutos}|${l.responsavelId}`
+  let pares = 0
+  for (const l of linhas.filter(x => x.clienteAtendido)) {
+    const par = linhas.find(x => !x.clienteAtendido && !x.repetida && chave(x) === chave(l))
+    if (par) { par.repetida = l.repetida = true; pares++ }
+  }
+  return pares
+}
+
+// Só o que usamos do construtor de consultas (os tipos completos do Supabase estouram o TypeScript aqui).
+interface Filtravel {
+  eq(coluna: string, v: unknown): Filtravel
+  neq(coluna: string, v: unknown): Filtravel
+  gte(coluna: string, v: unknown): Filtravel
+  lte(coluna: string, v: unknown): Filtravel
+  order(coluna: string, o: { ascending: boolean }): Filtravel
+  range(de: number, ate: number): PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>
+}
+
 type EntradaBanco = {
   id: string
   inicio_em: string
@@ -64,48 +89,49 @@ type EntradaBanco = {
   processo_id: string | null
   observacoes: string | null
   fim_em: string | null
-  processo: { numero_processo: string | null } | { numero_processo: string | null }[] | null
-  agenda_item: { titulo: string | null } | { titulo: string | null }[] | null
+  processo: Processo | Processo[] | null
+  agenda_item: ItemAgenda | ItemAgenda[] | null
+  cliente: { nome: string | null } | { nome: string | null }[] | null
 }
+type Processo = { numero_processo: string | null }
+type ItemAgenda = { titulo: string | null; processo?: Processo | Processo[] | null }
 
 const um = <T,>(v: T | T[] | null): T | null => (Array.isArray(v) ? v[0] ?? null : v)
 
+const COLUNAS = 'id, inicio_em, duracao_calculada_minutos, duracao_manual_minutos, usa_duracao_manual, status_cobranca, descricao_atividade, criado_por, processo_id, observacoes, fim_em, processo:processos(numero_processo), agenda_item:agenda_items(titulo, processo:processos(numero_processo)), cliente:clientes(nome)'
+
 /**
- * Lança as horas COBRÁVEIS do cliente no período (data do início do trabalho, horário de Brasília).
+ * Horas COBRÁVEIS do cliente no período (data do início do trabalho, horário de Brasília), somadas
+ * às dos processos em que ele é só interessado (função horas_do_interessado no banco).
  * Não seleciona nenhuma coluna de valor.
  */
 export async function buscarHoras(
   supabase: SupabaseClient,
-  p: { clienteId: string; de: string; ate: string },
+  p: { clienteId: string; de: string; ate: string; incluirInteressado?: boolean },
 ): Promise<RelatorioHoras> {
   const { data: cliente } = await supabase.from('clientes').select('nome').eq('id', p.clienteId).maybeSingle()
 
-  const entradas: EntradaBanco[] = []
-  for (let de = 0; ; de += 1000) {
-    const { data } = await supabase
-      .from('agenda_time_entries')
-      .select('id, inicio_em, duracao_calculada_minutos, duracao_manual_minutos, usa_duracao_manual, status_cobranca, descricao_atividade, criado_por, processo_id, observacoes, fim_em, processo:processos(numero_processo), agenda_item:agenda_items(titulo)')
-      .eq('cliente_id', p.clienteId)
-      .eq('cobravel', true)
-      .neq('status_cobranca', 'nao_faturavel')
-      .gte('inicio_em', `${p.de}T00:00:00-03:00`)
-      .lte('inicio_em', `${p.ate}T23:59:59.999-03:00`)
-      .order('inicio_em', { ascending: true })
-      .order('id', { ascending: true })
-      .range(de, de + 999)
-    entradas.push(...((data ?? []) as unknown as EntradaBanco[]))
-    if (!data || data.length < 1000) break
-  }
+  const doPeriodo = (q: unknown) => (q as Filtravel)
+    .eq('cobravel', true)
+    .neq('status_cobranca', 'nao_faturavel')
+    .gte('inicio_em', `${p.de}T00:00:00-03:00`)
+    .lte('inicio_em', `${p.ate}T23:59:59.999-03:00`)
+    .order('inicio_em', { ascending: true })
+    .order('id', { ascending: true })
+
+  const proprias = await todasAsLinhas((de, ate) =>
+    doPeriodo(supabase.from('agenda_time_entries').select(COLUNAS).eq('cliente_id', p.clienteId)).range(de, ate))
+  const deInteressado = p.incluirInteressado === false ? [] : await todasAsLinhas((de, ate) =>
+    doPeriodo(supabase.rpc('horas_do_interessado', { p_cliente: p.clienteId }).select(COLUNAS)).range(de, ate))
 
   const { data: equipe } = await supabase.rpc('perfis_equipe')
   const nomes = new Map(((equipe ?? []) as { id: string; nome: string }[]).map(e => [e.id, e.nome]))
 
-  const linhas: LinhaHoras[] = entradas
-    .map(e => ({
+  const montar = (e: EntradaBanco, deOutro: boolean): LinhaHoras => ({
       id: e.id,
       inicioEm: e.inicio_em,
       data: dataBR(e.inicio_em),
-      processo: um(e.processo)?.numero_processo ?? null,
+      processo: um(e.processo)?.numero_processo ?? um(um(e.agenda_item)?.processo ?? null)?.numero_processo ?? null,
       atividade: (e.descricao_atividade?.trim() || um(e.agenda_item)?.titulo?.trim() || 'Atividade'),
       responsavel: (e.criado_por && nomes.get(e.criado_por)) || '—',
       minutos: calculateEffectiveMinutes(e) ?? 0,
@@ -116,8 +142,16 @@ export async function buscarHoras(
       usaDuracaoManual: e.usa_duracao_manual,
       horaInicio: !e.usa_duracao_manual && e.fim_em ? horaBR(e.inicio_em) : null,
       horaFim: !e.usa_duracao_manual && e.fim_em ? horaBR(e.fim_em) : null,
-    }))
+      clienteAtendido: deOutro ? um(e.cliente)?.nome ?? 'Outro cliente' : null,
+      repetida: false,
+  })
+  const linhas = [
+    ...(proprias as unknown as EntradaBanco[]).map(e => montar(e, false)),
+    ...(deInteressado as unknown as EntradaBanco[]).map(e => montar(e, true)),
+  ]
     .filter(l => l.minutos > 0)
+    .sort((a, b) => a.inicioEm.localeCompare(b.inicioEm) || a.id.localeCompare(b.id))
+  const repetidas = marcarRepetidas(linhas)
 
   return {
     cliente: cliente?.nome ?? 'Cliente',
@@ -125,6 +159,7 @@ export async function buscarHoras(
     ate: p.ate,
     linhas,
     totalMinutos: linhas.reduce((s, l) => s + l.minutos, 0),
+    repetidas,
     porResponsavel: totaisPorResponsavel(linhas),
   }
 }

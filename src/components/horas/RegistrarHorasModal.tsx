@@ -35,7 +35,7 @@ export default function RegistrarHorasModal({ processo = null, podeValor = false
   const [minutos, setMinutos] = useState('')
   const [inicio, setInicio] = useState('')
   const [fim, setFim] = useState('')
-  const [cobravel, setCobravel] = useState(true)
+  const cobravel = true // toda hora nova entra como cobrada (regra também no banco)
   const [valorHora, setValorHora] = useState('')
   const [observacoes, setObservacoes] = useState('')
   const [salvando, setSalvando] = useState(false)
@@ -134,11 +134,6 @@ export default function RegistrarHorasModal({ processo = null, podeValor = false
               <div><label className={labelCls}>Fim</label><input type="time" value={fim} onChange={e => setFim(e.target.value)} className={inputCls} /></div>
             </div>
           )}
-
-          <label className="flex items-center gap-2 text-[13px] text-[#374151] cursor-pointer">
-            <input type="checkbox" checked={cobravel} onChange={e => setCobravel(e.target.checked)} className="rounded border-[#d1d5db]" />
-            Hora cobrável (entra no relatório de horas do cliente)
-          </label>
 
           {podeValor && cobravel && (
             <div><label className={labelCls}>Valor por hora (R$) — opcional</label><input value={valorHora} onChange={e => setValorHora(e.target.value)} placeholder="Ex.: 350,00" className={inputCls} /></div>

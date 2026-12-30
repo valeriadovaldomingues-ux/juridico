@@ -115,9 +115,9 @@ export function relatorioHorasDoCliente(clienteNome: string, horas: HoraPortal[]
     .map(h => ({
       id: h.id, inicioEm: `${h.data}T12:00:00-03:00`, data: dataBR(h.data), processo: h.processoNumero, atividade: h.atividade,
       responsavel: h.responsavel, minutos: h.minutos,
-      processoId: null, responsavelId: null, observacoes: null, dataISO: h.data, usaDuracaoManual: false, horaInicio: null, horaFim: null,
+      processoId: null, responsavelId: null, observacoes: null, dataISO: h.data, usaDuracaoManual: false, horaInicio: null, horaFim: null, clienteAtendido: null, repetida: false,
     }))
-  return { cliente: clienteNome, de: periodo.de, ate: periodo.ate, linhas, totalMinutos: totalMinutos(horas), porResponsavel: totaisPorResponsavel(linhas) }
+  return { cliente: clienteNome, de: periodo.de, ate: periodo.ate, linhas, totalMinutos: totalMinutos(horas), repetidas: 0, porResponsavel: totaisPorResponsavel(linhas) }
 }
 
 /** Filtra por "AAAA-MM" ou "todos" e devolve também o período (primeiro e último dia). */

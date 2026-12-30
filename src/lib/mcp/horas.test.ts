@@ -12,7 +12,7 @@ function dbFalso(doDia: unknown[] = []) {
     rpc: () => ({}),
     from: (t: string) => {
       const c: Record<string, unknown> = {}
-      for (const m of ['eq', 'gte', 'lte', 'ilike', 'limit', 'order']) c[m] = () => c
+      for (const m of ['eq', 'gte', 'lte', 'ilike', 'limit', 'order', 'range']) c[m] = () => c
       c.select = () => c
       c.maybeSingle = async () => ({ data: t === 'processos' ? { id: PROC, numero_processo: '0001', titulo: 'Proc', cliente_id: 'c1' } : null, error: null })
       c.insert = (v: unknown) => { inserts.push([t, v]); return { select: () => ({ single: async () => ({ data: { id: `novo-${t}` }, error: null }) }) } }
@@ -129,5 +129,31 @@ describe('buscar_clientes', () => {
     await expect(busca.executar({ texto: 'a' }, { db: {} as never, userId: 'u', nome: 'x' })).rejects.toThrow(/2 caracteres/)
     const db = { from: () => { const c: Record<string, unknown> = {}; for (const m of ['select', 'or', 'order']) c[m] = () => c; c.limit = async () => ({ data: [{ id: 'c1', nome: 'GOLD CURSOS', cpf_cnpj: null }], error: null }); return c } }
     expect(await busca.executar({ texto: 'gold' }, { db: db as never, userId: 'u', nome: 'x' })).toEqual([{ id: 'c1', nome: 'GOLD CURSOS', cpf_cnpj: null }])
+  })
+})
+
+describe('horas_lancadas por cliente', () => {
+  const CLIENTE = '22222222-2222-2222-2222-222222222222'
+  const h = (id: string, cliente: string, min: number) => ({ id, inicio_em: '2026-12-08T15:00:00Z', cobravel: true, usa_duracao_manual: true, duracao_manual_minutos: min, cliente: { nome: cliente } })
+  const db = () => {
+    const consulta = (dados: unknown[]) => {
+      const c: Record<string, unknown> = {}
+      for (const m of ['select', 'eq', 'gte', 'lte', 'order', 'range']) c[m] = () => c
+      c.then = (r: (v: unknown) => void) => r({ data: dados, error: null })
+      return c
+    }
+    return { from: () => consulta([h('a', 'JOSE', 60)]), rpc: () => consulta([h('b', 'ORTOSAM', 45)]) }
+  }
+  const f = FERRAMENTAS.find(x => x.name === 'horas_lancadas')!
+  type R = { total_minutos: number; lancamentos: { cliente: string }[] }
+
+  it('soma também as horas dos processos em que ele é interessado, dizendo a empresa', async () => {
+    const r = await f.executar({ cliente_id: CLIENTE }, { db: db(), userId: 'u1', nome: 'Débora' }) as R
+    expect(r.total_minutos).toBe(105)
+    expect(r.lancamentos.map(l => l.cliente).sort()).toEqual(['JOSE', 'ORTOSAM'])
+  })
+  it('pode ver só as do próprio cliente', async () => {
+    const r = await f.executar({ cliente_id: CLIENTE, incluir_interessado: false }, { db: db(), userId: 'u1', nome: 'Débora' }) as R
+    expect(r.total_minutos).toBe(60)
   })
 })

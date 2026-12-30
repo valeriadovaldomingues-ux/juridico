@@ -23,7 +23,7 @@ export async function GET(req: NextRequest) {
   if (!dataValida(de) || !dataValida(ate)) return NextResponse.json({ error: 'Período inválido.' }, { status: 400 })
 
   const supabase = await createClient()
-  const relatorio = await buscarHoras(supabase, { clienteId, de, ate })
+  const relatorio = await buscarHoras(supabase, { clienteId, de, ate, incluirInteressado: p.get('interessado') !== '0' })
   const bytes = await gerarRelatorioHorasPdf(relatorio)
 
   return new NextResponse(Buffer.from(bytes), {

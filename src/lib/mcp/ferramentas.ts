@@ -22,6 +22,7 @@ const inteiro = (v: unknown, padrao: number, min: number, max: number) => {
 const corta = (v: unknown, n: number) => (typeof v === 'string' && v.length > n ? `${v.slice(0, n)}…` : v)
 const um = <T,>(v: T | T[] | null | undefined): T | null => (Array.isArray(v) ? v[0] ?? null : v ?? null)
 
+import { todasAsLinhas } from '@/lib/supabase/todas-as-linhas'
 import { KANBAN_LEITURA } from './ferramentas-kanban'
 import { CONSULTORIAS_LEITURA } from './ferramentas-consultorias'
 
@@ -131,30 +132,35 @@ export const FERRAMENTAS: Ferramenta[] = [
     description: 'Horas já lançadas na aba Horas, para conferir antes de lançar de novo (evita duplicidade). Filtra por processo, por pessoa e por período. Não mostra valores em dinheiro.',
     inputSchema: { type: 'object', properties: {
       processo_id: { type: 'string', description: 'Id do processo (de buscar_processos)' },
-      cliente_id: { type: 'string', description: 'Id do cliente (de buscar_clientes): mostra todas as horas do cliente, com ou sem processo (inclui consultorias)' },
+      cliente_id: { type: 'string', description: 'Id do cliente (de buscar_clientes): mostra todas as horas do cliente, com ou sem processo (inclui consultorias) e as dos processos em que ele é só interessado (nesse caso "cliente" é a empresa atendida). Não lance de novo no nome do interessado.' },
+      incluir_interessado: { type: 'boolean', description: 'Padrão: true. Use false para ver só as horas em que ele é o cliente.' },
       responsavel: { type: 'string', description: 'Parte do nome de quem lançou/trabalhou' },
       de: { type: 'string', description: 'Data inicial AAAA-MM-DD (padrão: 30 dias atrás)' }, ate: { type: 'string', description: 'Data final AAAA-MM-DD (padrão: hoje)' },
     } },
     async executar(args, ctx) {
       const ate = dataOk(args.ate) ?? hoje()
       const de = dataOk(args.de) ?? soma(ate, -30)
-      let q = ctx.db.from('agenda_time_entries')
-        .select('id, inicio_em, descricao_atividade, cobravel, usa_duracao_manual, duracao_manual_minutos, duracao_calculada_minutos, processo:processos(id, numero_processo, titulo), cliente:clientes(nome), agenda_item:agenda_items(responsavel), criado_por_profile:profiles!criado_por(nome), consultoria:consultorias(titulo)')
-        .gte('inicio_em', `${de}T00:00:00-03:00`).lte('inicio_em', `${ate}T23:59:59-03:00`).order('inicio_em', { ascending: false }).limit(200)
+      const colunas = 'id, inicio_em, descricao_atividade, cobravel, usa_duracao_manual, duracao_manual_minutos, duracao_calculada_minutos, processo:processos(id, numero_processo, titulo), cliente:clientes(nome), agenda_item:agenda_items(responsavel), criado_por_profile:profiles!criado_por(nome), consultoria:consultorias(titulo)'
       const processoId = String(args.processo_id ?? '')
-      if (processoId) {
-        if (!/^[0-9a-f-]{36}$/i.test(processoId)) throw new Error('Id de processo inválido.')
-        q = q.eq('processo_id', processoId)
-      }
+      if (processoId && !/^[0-9a-f-]{36}$/i.test(processoId)) throw new Error('Id de processo inválido.')
       const clienteId = String(args.cliente_id ?? '')
-      if (clienteId) {
-        if (!/^[0-9a-f-]{36}$/i.test(clienteId)) throw new Error('Id de cliente inválido.')
-        q = q.eq('cliente_id', clienteId)
+      if (clienteId && !/^[0-9a-f-]{36}$/i.test(clienteId)) throw new Error('Id de cliente inválido.')
+      // Em blocos até o fim: o total tem de ser o do período inteiro.
+      const buscar = (consulta: () => ReturnType<ReturnType<typeof ctx.db.from>['select']>) => todasAsLinhas<Record<string, unknown>>((a, b) => {
+        let q = consulta().gte('inicio_em', `${de}T00:00:00-03:00`).lte('inicio_em', `${ate}T23:59:59-03:00`)
+        if (processoId) q = q.eq('processo_id', processoId)
+        return q.order('inicio_em', { ascending: false }).order('id', { ascending: false }).range(a, b) as never
+      })
+      const data = await buscar(() => {
+        const q = ctx.db.from('agenda_time_entries').select(colunas)
+        return clienteId ? q.eq('cliente_id', clienteId) : q
+      })
+      if (clienteId && args.incluir_interessado !== false) {
+        data.push(...await buscar(() => ctx.db.rpc('horas_do_interessado', { p_cliente: clienteId }).select(colunas) as never))
+        data.sort((a, b) => String(b.inicio_em).localeCompare(String(a.inicio_em)))
       }
-      const { data, error } = await q
-      if (error) throw new Error(error.message)
       const nome = String(args.responsavel ?? '').trim().toLowerCase()
-      const linhas: { responsavel: string | null; minutos: number; [k: string]: unknown }[] = (data ?? []).map((e: Record<string, unknown>) => {
+      const linhas: { responsavel: string | null; minutos: number; [k: string]: unknown }[] = data.map((e: Record<string, unknown>) => {
         const item = um(e.agenda_item as never) as { responsavel?: string } | null
         // Hora lançada direto na consultoria não tem item da Agenda: o responsável é quem lançou.
         const quemLancou = (um(e.criado_por_profile as never) as { nome?: string } | null)?.nome ?? null
@@ -168,8 +174,10 @@ export const FERRAMENTAS: Ferramenta[] = [
           cliente: (um(e.cliente as never) as { nome?: string } | null)?.nome ?? null,
         }
       }).filter((l: { responsavel: string | null }) => !nome || String(l.responsavel ?? '').toLowerCase().includes(nome))
-      const total = linhas.reduce((t, l) => t + l.minutos, 0)
-      return { periodo: { de, ate }, total_minutos: total, total: `${Math.floor(total / 60)}h${String(total % 60).padStart(2, '0')}`, lancamentos: linhas }
+      const somaMin = (ls: typeof linhas) => ls.reduce((t, l) => t + l.minutos, 0)
+      const texto = (m: number) => `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`
+      const total = somaMin(linhas)
+      return { periodo: { de, ate }, total_minutos: total, total: texto(total), total_cobrado: texto(somaMin(linhas.filter(l => l.cobravel))), lancamentos: linhas }
     },
   },
   {
