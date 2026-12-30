@@ -15,7 +15,7 @@ const post = (body: unknown) => POST(new Request('http://localhost/api/clientes/
 /** Consulta encadeável que resolve para `data`, qualquer que seja o filtro usado. */
 function consulta(data: unknown) {
   const q: Record<string, unknown> = { then: (ok: (v: unknown) => unknown) => Promise.resolve({ data, error: null }).then(ok) }
-  for (const m of ['select', 'order', 'limit', 'in']) q[m] = () => q
+  for (const m of ['select', 'order', 'limit', 'in', 'eq']) q[m] = () => q
   return q
 }
 
@@ -26,11 +26,20 @@ beforeEach(() => {
 })
 
 describe('unificar clientes (API)', () => {
-  it('só sócio: ver e unificar', async () => {
+  it('advogado: não vê o valor das horas e é barrado se houver acesso ativo ao portal', async () => {
+    mockApiGuard.mockResolvedValue({ role: 'advogado', userId: 'adv-1' })
+    mockRpc.mockResolvedValue({ data: { divergencias: [], preencher: {}, bloqueios: [], horas_faturadas: { quantidade: 2, valor: 900 } }, error: null })
+    mockFrom.mockImplementation((t: string) => consulta(t === 'portal_acessos' ? [{ id: 'acesso-1' }] : []))
+    const corpo = await (await get(`?fica=${FICA}&sai=${SAI}`)).json()
+    expect(corpo.previa.horas_faturadas).toEqual({ quantidade: 2 })
+    expect(corpo.previa.bloqueios[0]).toContain('só sócio')
+  })
+
+  it('sócio e equipe jurídica; os demais não', async () => {
     mockApiGuard.mockResolvedValue(NextResponse.json({ error: 'Sem permissão' }, { status: 403 }))
     expect((await get(`?fica=${FICA}&sai=${SAI}`)).status).toBe(403)
     expect((await post({ fica: FICA, sai: SAI, codigo: 'x', confirmo: true })).status).toBe(403)
-    expect(mockApiGuard).toHaveBeenCalledWith(['socio'])
+    expect(mockApiGuard).toHaveBeenCalledWith(['socio', 'advogado', 'gerente', 'estagiario'])
     expect(mockRpc).not.toHaveBeenCalled()
   })
 

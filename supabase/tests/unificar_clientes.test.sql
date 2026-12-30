@@ -17,7 +17,10 @@ end $$;
 
 insert into profiles(id, nome, role) values
   ('00000000-0000-0000-0000-0000000000a1', 'Sócia', 'socio'),
-  ('00000000-0000-0000-0000-0000000000a2', 'Advogado', 'advogado');
+  ('00000000-0000-0000-0000-0000000000a2', 'Advogado', 'advogado'),
+  ('00000000-0000-0000-0000-0000000000a3', 'Comercial', 'comercial'),
+  ('00000000-0000-0000-0000-0000000000a4', 'Gerente', 'gerente'),
+  ('00000000-0000-0000-0000-0000000000a5', 'Estágio', 'estagiario');
 
 -- F fica (com CNPJ), S sai (sem documento). Como no caso real: quem tem os processos é o que sai.
 insert into clientes(id, nome, cpf_cnpj, tipo_pessoa, email, telefone, cidade) values
@@ -103,7 +106,7 @@ declare p jsonb; i record;
 begin
   select * into i from ids;
   p := unificacao_prever(i.f, i.s);
-  perform pg_temp.falha(format('select unificar_clientes(%L,%L,''{"email":"fica"}'',%L,%L)', i.f, i.s, i.adv, p->>'codigo'), 'sócio');
+  perform pg_temp.falha(format('select unificar_clientes(%L,%L,''{"email":"fica"}'',%L,%L)', i.f, i.s, '00000000-0000-0000-0000-0000000000a3', p->>'codigo'), 'sócio');
   perform pg_temp.falha(format('select unificar_clientes(%L,%L,''{}'',%L,%L)', i.f, i.s, i.socia, p->>'codigo'), 'email');
   perform pg_temp.falha(format('select unificar_clientes(%L,%L,''{"email":"fica"}'',%L,''errado'')', i.f, i.s, i.socia), 'mudaram');
   perform pg_temp.falha(format('select unificar_clientes(%L,%L,''{"email":"fica"}'',%L,%L)', i.f, i.f, i.socia, p->>'codigo'), 'mesmo cadastro');
@@ -177,7 +180,7 @@ declare i record; u uuid; r jsonb; c clientes;
 begin
   select * into i from ids;
   select id into u from feito;
-  perform pg_temp.falha(format('select desfazer_unificacao(%L,%L)', u, i.adv), 'sócio');
+  perform pg_temp.falha(format('select desfazer_unificacao(%L,%L)', u, '00000000-0000-0000-0000-0000000000a3'), 'sócio');
   update clientes set telefone = '3199999999' where id = i.f;  -- alterado depois: não pode ser perdido
   r := desfazer_unificacao(u, i.socia);
   perform pg_temp.igual((select count(*) from processos where cliente_id = i.s)::text, '2', 'processos voltaram');
@@ -251,6 +254,35 @@ select pg_temp.falha($c$update clientes set substituido_por = '00000000-0000-000
 select pg_temp.falha($c$insert into clientes(nome, arquivado_em) values ('x', now())$c$, 'só pela unificação');
 update clientes set cidade = 'Betim' where nome = 'Portal Ltda';
 reset role;
+
+-- 12. Advogado também unifica e desfaz; com acesso ativo ao portal do cliente, só sócio
+do $$
+declare x uuid; y uuid; u uuid; p jsonb; i record;
+begin
+  select * into i from ids;
+  insert into clientes(nome, cpf_cnpj) values ('Sem Portal', '55.555.555/0001-55') returning id into x;
+  insert into clientes(nome) values ('Sem Portal') returning id into y;
+  p := unificacao_prever(x, y);
+  u := unificar_clientes(x, y, '{}', i.adv, p->>'codigo');
+  perform desfazer_unificacao(u, i.adv);
+  perform pg_temp.igual((select count(*)::text from clientes where id = y and arquivado_em is null), '1', 'advogado unifica e desfaz');
+
+  p := unificacao_prever(x, y);
+  u := unificar_clientes(x, y, '{}', '00000000-0000-0000-0000-0000000000a4', p->>'codigo');
+  perform desfazer_unificacao(u, '00000000-0000-0000-0000-0000000000a4');
+  p := unificacao_prever(x, y);
+  u := unificar_clientes(x, y, '{}', '00000000-0000-0000-0000-0000000000a5', p->>'codigo');
+  perform desfazer_unificacao(u, '00000000-0000-0000-0000-0000000000a5');
+
+  insert into clientes(nome, cpf_cnpj) values ('Com Portal', '66.666.666/0001-66') returning id into x;
+  insert into clientes(nome) values ('Com Portal') returning id into y;
+  insert into portal_acessos(cliente_id, email_acesso, ativo) values (y, 'portal@teste.com', true);
+  p := unificacao_prever(x, y);
+  perform pg_temp.falha(format('select unificar_clientes(%L,%L,''{}'',%L,%L)', x, y, i.adv, p->>'codigo'), 'portal');
+  u := unificar_clientes(x, y, '{}', i.socia, p->>'codigo');
+  perform pg_temp.falha(format('select desfazer_unificacao(%L,%L)', u, i.adv), 'portal');
+  perform desfazer_unificacao(u, i.socia);
+end $$;
 
 select 'TODOS OS TESTES PASSARAM' as resultado;
 rollback;
