@@ -18,6 +18,7 @@ export default async function Page() {
     supabase
       .from('clientes')
       .select('id, nome, email, telefone, celular')
+      .is('arquivado_em', null)
       .order('nome'),
   ])
 

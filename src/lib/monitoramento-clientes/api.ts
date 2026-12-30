@@ -38,6 +38,7 @@ export async function mapaClientesPorDocumento(supabase: SupabaseClient): Promis
       .from('clientes')
       .select('id, cpf_cnpj')
       .not('cpf_cnpj', 'is', null)
+      .is('arquivado_em', null)
       .range(de, de + 999)
     if (error) throw new Error(error.message)
     for (const c of (data ?? []) as Array<{ id: string; cpf_cnpj: string | null }>) {

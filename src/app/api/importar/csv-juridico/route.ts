@@ -294,6 +294,7 @@ export async function POST(req: NextRequest) {
       const { data: cli } = await supabase
         .from('clientes')
         .select('id')
+        .is('arquivado_em', null)
         .ilike('nome', nomeCliente)
         .limit(1)
         .maybeSingle()

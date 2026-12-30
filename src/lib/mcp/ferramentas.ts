@@ -79,7 +79,7 @@ export const FERRAMENTAS: Ferramenta[] = [
       if (texto.length < 2) throw new Error('Informe pelo menos 2 caracteres.')
       const digitos = texto.replace(/\D/g, '')
       const filtro = digitos.length >= 4 ? `nome.ilike.%${texto}%,cpf_cnpj.ilike.%${digitos}%` : `nome.ilike.%${texto}%`
-      const { data, error } = await ctx.db.from('clientes').select('id, nome, cpf_cnpj').or(filtro).order('nome').limit(20)
+      const { data, error } = await ctx.db.from('clientes').select('id, nome, cpf_cnpj').is('arquivado_em', null).or(filtro).order('nome').limit(20)
       if (error) throw new Error(error.message)
       return data ?? []
     },

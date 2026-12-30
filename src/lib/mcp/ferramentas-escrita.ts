@@ -433,10 +433,10 @@ export const FERRAMENTAS_ESCRITA: Ferramenta[] = [
       const digitos = (doc ?? '').replace(/\D/g, '')
       if (doc && digitos.length !== 11 && digitos.length !== 14) throw new Error('CPF/CNPJ inválido: use 11 ou 14 dígitos.')
       if (digitos) {
-        const { data: igual } = await ctx.db.from('clientes').select('id, nome').or(`cpf_cnpj.eq.${doc},cpf_cnpj.eq.${digitos}`).limit(1)
+        const { data: igual } = await ctx.db.from('clientes').select('id, nome').is('arquivado_em', null).or(`cpf_cnpj.eq.${doc},cpf_cnpj.eq.${digitos}`).limit(1)
         if (igual?.length) throw new Error(`Já existe cliente com este CPF/CNPJ: ${igual[0].nome} (id ${igual[0].id}).`)
       }
-      const { data: parecidos } = await ctx.db.from('clientes').select('id, nome').ilike('nome', nome).limit(3)
+      const { data: parecidos } = await ctx.db.from('clientes').select('id, nome').is('arquivado_em', null).ilike('nome', nome).limit(3)
       const dados = {
         nome, tipo_pessoa: args.tipo_pessoa === 'juridica' || digitos.length === 14 ? 'juridica' : 'fisica', cpf_cnpj: doc,
         email: texto(args.email, 200), telefone: texto(args.telefone, 30), celular: texto(args.celular, 30),
@@ -475,11 +475,11 @@ export const FERRAMENTAS_ESCRITA: Ferramenta[] = [
       const digitos = String(novo.cpf_cnpj ?? '').replace(/\D/g, '')
       if (novo.cpf_cnpj && digitos.length !== 11 && digitos.length !== 14) throw new Error('CPF/CNPJ inválido: use 11 ou 14 dígitos.')
       if (Object.keys(novo).length === 0) throw new Error('Informe ao menos um campo para atualizar.')
-      const { data: atual, error } = await ctx.db.from('clientes').select(['id', ...Object.keys(novo)].join(', ')).eq('id', id).maybeSingle()
+      const { data: atual, error } = await ctx.db.from('clientes').select(['id', ...Object.keys(novo)].join(', ')).eq('id', id).is('arquivado_em', null).maybeSingle()
       if (error) throw new Error(error.message)
       if (!atual) throw new Error('Cliente não encontrado.')
       if (digitos) {
-        const { data: igual } = await ctx.db.from('clientes').select('id, nome').or(`cpf_cnpj.eq.${novo.cpf_cnpj},cpf_cnpj.eq.${digitos}`).neq('id', id).limit(1)
+        const { data: igual } = await ctx.db.from('clientes').select('id, nome').is('arquivado_em', null).or(`cpf_cnpj.eq.${novo.cpf_cnpj},cpf_cnpj.eq.${digitos}`).neq('id', id).limit(1)
         if (igual?.length) throw new Error(`Já existe outro cliente com este CPF/CNPJ: ${igual[0].nome} (id ${igual[0].id}).`)
       }
       const mudancas = Object.fromEntries(Object.entries(novo).map(([k, v]) => [k, { antes: (atual as Record<string, unknown>)[k] ?? null, depois: v }]))
@@ -507,7 +507,7 @@ export const FERRAMENTAS_ESCRITA: Ferramenta[] = [
       const numero = texto(args.numero_processo, 40)
       const erroConsultoria = erroConsultoriaComoProcesso(titulo, numero)
       if (erroConsultoria) throw new Error(erroConsultoria)
-      const { data: cliente } = await ctx.db.from('clientes').select('id, nome').eq('id', clienteId).maybeSingle()
+      const { data: cliente } = await ctx.db.from('clientes').select('id, nome').eq('id', clienteId).is('arquivado_em', null).maybeSingle()
       if (!cliente) throw new Error('Cliente não encontrado.')
       const dig = (numero ?? '').replace(/\D/g, '')
       if (dig) {
@@ -647,7 +647,7 @@ export const FERRAMENTAS_ESCRITA: Ferramenta[] = [
         if (!p.cliente_id) throw new Error('O processo não tem cliente cadastrado; as horas são lançadas por cliente.')
         proc = p
       } else {
-        const { data: c, error } = await ctx.db.from('clientes').select('id, nome').eq('id', clienteIdArg).maybeSingle()
+        const { data: c, error } = await ctx.db.from('clientes').select('id, nome').eq('id', clienteIdArg).is('arquivado_em', null).maybeSingle()
         if (error) throw new Error(error.message)
         if (!c) throw new Error('Cliente não encontrado.')
         proc = { cliente_id: c.id }

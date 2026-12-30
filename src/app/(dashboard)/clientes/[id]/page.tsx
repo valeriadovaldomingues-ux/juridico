@@ -1,5 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import ClienteForm from '../ClienteForm'
 import ClienteDetail from './ClienteDetail'
 import { Users } from 'lucide-react'
@@ -49,6 +49,8 @@ export default async function ClientePage({ params }: { params: Promise<{ id: st
     .single()
 
   if (!cliente) notFound()
+  // Cadastro unificado: links antigos caem no que ficou.
+  if (cliente.substituido_por) redirect(`/clientes/${cliente.substituido_por}`)
 
   // Processos primeiro, pois as tarefas dependem dos IDs
   const { data: processos } = await supabase

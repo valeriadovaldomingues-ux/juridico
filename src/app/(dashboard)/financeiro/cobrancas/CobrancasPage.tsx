@@ -261,7 +261,7 @@ export default function CobrancasPage({ initialCobrancas, clientes, processos, r
       const nome = novoCliente.nome.trim()
       if (!nome) return { erro: 'Informe o nome do novo cliente.' }
       if (digitos) {
-        const { data: igual } = await supabase.from('clientes').select('id, nome').or(`cpf_cnpj.eq.${dados.cpf_cnpj},cpf_cnpj.eq.${digitos}`).limit(1)
+        const { data: igual } = await supabase.from('clientes').select('id, nome').is('arquivado_em', null).or(`cpf_cnpj.eq.${dados.cpf_cnpj},cpf_cnpj.eq.${digitos}`).limit(1)
         if (igual?.length) return { erro: `Já existe um cliente com este CPF/CNPJ: ${igual[0].nome}. Cancele o "cliente novo" e escolha-o na busca.` }
       }
       const { data: criado, error: erroCriar } = await supabase.from('clientes').insert({

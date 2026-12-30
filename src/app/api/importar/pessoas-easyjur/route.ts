@@ -68,7 +68,7 @@ export async function POST(request: NextRequest) {
 
   try {
     const existentes = await lerTodos<ClienteExistente>((de, ate) =>
-      supabase.from('clientes').select(COLUNAS_EXISTENTES).order('id').range(de, ate) as never)
+      supabase.from('clientes').select(COLUNAS_EXISTENTES).is('arquivado_em', null).order('id').range(de, ate) as never)
 
     const resultado = classificar(pessoas, existentes, loteParaClassificar)
     const resumo: Record<string, number> = {}

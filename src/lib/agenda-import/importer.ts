@@ -64,7 +64,7 @@ async function fetchIndiceVinculos(supabase: SupabaseClient) {
     fetchAll<ProcessoRef>((de, ate) =>
       supabase.from('processos').select('id, numero_processo, cliente_id').order('id').range(de, ate)),
     fetchAll<ClienteRef>((de, ate) =>
-      supabase.from('clientes').select('id, nome, cpf_cnpj').order('id').range(de, ate)),
+      supabase.from('clientes').select('id, nome, cpf_cnpj').is('arquivado_em', null).order('id').range(de, ate)),
   ])
   return montarIndice(processos, clientes)
 }

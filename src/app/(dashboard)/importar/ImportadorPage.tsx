@@ -425,6 +425,7 @@ export default function ImportadorPage() {
           .from('clientes')
           .select('id')
           .eq('cpf_cnpj', row.cpf_cnpj)
+          .is('arquivado_em', null)
           .maybeSingle()
 
         if (exists) {
@@ -501,7 +502,7 @@ export default function ImportadorPage() {
         // 2a. Busca por CPF/CNPJ
         if (/^[\d.\-\/]+$/.test(nome)) {
           const { data, error } = await supabase
-            .from('clientes').select('id').eq('cpf_cnpj', nome).maybeSingle()
+            .from('clientes').select('id').is('arquivado_em', null).eq('cpf_cnpj', nome).maybeSingle()
           console.log(`[2a] busca por CPF/CNPJ: data=${JSON.stringify(data)} error=${error?.message}`)
           if (data?.id) cliente_id = data.id
         }
@@ -509,7 +510,7 @@ export default function ImportadorPage() {
         // 2b. Busca por nome exato (case-insensitive)
         if (!cliente_id) {
           const { data, error } = await supabase
-            .from('clientes').select('id').ilike('nome', nome).maybeSingle()
+            .from('clientes').select('id').is('arquivado_em', null).ilike('nome', nome).maybeSingle()
           console.log(`[2b] busca nome exato "${nome}": data=${JSON.stringify(data)} error=${error?.message}`)
           if (data?.id) cliente_id = data.id
         }
@@ -517,7 +518,7 @@ export default function ImportadorPage() {
         // 2c. Busca por nome parcial
         if (!cliente_id) {
           const { data, error } = await supabase
-            .from('clientes').select('id').ilike('nome', `%${nome}%`).limit(1).maybeSingle()
+            .from('clientes').select('id').is('arquivado_em', null).ilike('nome', `%${nome}%`).limit(1).maybeSingle()
           console.log(`[2c] busca nome parcial "%${nome}%": data=${JSON.stringify(data)} error=${error?.message}`)
           if (data?.id) cliente_id = data.id
         }

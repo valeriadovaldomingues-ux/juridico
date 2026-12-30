@@ -13,6 +13,7 @@ export default async function EmpresasPorDonoPage() {
     .from('clientes')
     .select('id, nome, cpf_cnpj, endereco, numero, complemento, bairro, cep, cidade, uf, ativo, dono_id')
     .not('dono_id', 'is', null)
+    .is('arquivado_em', null)
     .order('nome')
     .limit(1000)
 

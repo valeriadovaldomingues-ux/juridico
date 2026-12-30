@@ -12,7 +12,7 @@ vi.mock('@/lib/supabase/server', () => ({
     from: (tabela: string) => {
       if (tabela !== 'clientes') throw new Error('tabela inesperada ' + tabela)
       return {
-        select: () => ({ order: () => ({ range: async (de: number, ate: number) => ({ data: existentes.slice(de, ate + 1), error: null }) }) }),
+        select: () => ({ is: (_coluna: string, _valor: null) => ({ order: () => ({ range: async (de: number, ate: number) => ({ data: existentes.filter(c => !c.arquivado_em).slice(de, ate + 1), error: null }) }) }) }),
         insert: async (rows: Array<Record<string, unknown>>) => { inseridos.push(...rows); return { error: null } },
         update: (patch: Record<string, unknown>) => ({ eq: async (_c: string, id: string) => { atualizados.push({ id, patch }); return { error: null } } }),
       }
@@ -54,6 +54,12 @@ describe('POST /api/importar/pessoas-easyjur', () => {
     expect(dados.resumo).toMatchObject({ novo: 1, completar: 1 })
     expect(inseridos).toHaveLength(0)
     expect(atualizados).toHaveLength(0)
+  })
+
+  it('cadastro arquivado (unificado em outro) não conta como existente', async () => {
+    existentes = [{ id: 'e1', nome: 'MARIA SILVA', cpf_cnpj: null, tags: [], arquivado_em: '2026-12-30T00:00:00Z' }]
+    const res = await POST(pedido({ pessoas: [pessoa({ nome: 'Maria Silva' })], simular: true }))
+    expect((await res.json()).resumo).toMatchObject({ novo: 1 })
   })
 
   it('qualquer coisa diferente de simular:false só simula', async () => {
