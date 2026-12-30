@@ -5,6 +5,28 @@
 
 alter table public.clientes add column if not exists arquivado_em timestamptz;
 alter table public.clientes add column if not exists substituido_por uuid references public.clientes(id);
+alter table public.clientes drop constraint if exists clientes_nao_substitui_a_si;
+alter table public.clientes add constraint clientes_nao_substitui_a_si check (substituido_por is distinct from id);
+
+-- Arquivar é só pela unificação (que roda como service_role): a equipe não altera essas colunas direto.
+create or replace function public.clientes_proteger_arquivo() returns trigger
+language plpgsql set search_path to 'public' as $$
+declare mexeu boolean;
+begin
+  if tg_op = 'INSERT' then
+    mexeu := new.arquivado_em is not null or new.substituido_por is not null;
+  else
+    mexeu := new.arquivado_em is distinct from old.arquivado_em or new.substituido_por is distinct from old.substituido_por;
+  end if;
+  if mexeu and current_user in ('authenticated', 'anon') then
+    raise exception 'arquivar um cliente é só pela unificação' using errcode = '42501';
+  end if;
+  return new;
+end $$;
+drop trigger if exists clientes_proteger_arquivo on public.clientes;
+create trigger clientes_proteger_arquivo before insert or update on public.clientes
+  for each row execute function public.clientes_proteger_arquivo();
+
 create index if not exists clientes_substituido_por_idx on public.clientes(substituido_por) where substituido_por is not null;
 
 create table if not exists public.clientes_unificacoes (
@@ -313,6 +335,9 @@ begin
   where id = p_fica;
 
   update clientes set arquivado_em = now(), substituido_por = p_fica, ativo = false where id = p_sai;
+  -- quem estava conectado ao portal entra de novo
+  update portal_sessoes set revogada_em = now() where cliente_id in (p_fica, p_sai) and revogada_em is null;
+  update portal_codigos set invalidado_em = now() where cliente_id in (p_fica, p_sai) and usado_em is null and invalidado_em is null;
 
   insert into clientes_unificacoes(feito_por, cliente_fica, cliente_sai, movidos, completados, fica_antes, sai_antes, contatos_desmarcados)
     values (p_usuario, p_fica, p_sai, movidos, patch, to_jsonb(f), to_jsonb(s), desmarcados)
@@ -377,6 +402,8 @@ begin
     nacionalidade = novo.nacionalidade, estado_civil = novo.estado_civil, profissao = novo.profissao, dono_id = novo.dono_id
   where id = u.cliente_fica;
 
+  update portal_sessoes set revogada_em = now() where cliente_id in (u.cliente_fica, u.cliente_sai) and revogada_em is null;
+  update portal_codigos set invalidado_em = now() where cliente_id in (u.cliente_fica, u.cliente_sai) and usado_em is null and invalidado_em is null;
   update clientes_unificacoes set desfeito_em = now(), desfeito_por = p_usuario where id = p_id;
   perform set_config('app.unificando', 'off', true);
   return jsonb_build_object('nao_voltaram', faltaram, 'campos_mantidos', to_jsonb(mantidos));

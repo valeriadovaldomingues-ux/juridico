@@ -353,18 +353,20 @@ export default function AgendaTimeEntriesSection({
 
                 <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div className="flex items-center gap-3">
-                    <label className="flex items-center gap-2 text-[12px] font-medium text-[var(--color-ink-2)]">
-                      <input
-                        type="checkbox"
-                        checked={form.cobravel}
-                        onChange={e => setForm(prev => ({
-                          ...prev,
-                          cobravel: e.target.checked,
-                          status_cobranca: e.target.checked ? 'pendente' : 'nao_faturavel',
-                        }))}
-                      />
-                      Cobrável
-                    </label>
+                    {editingEntryId && (
+                      <label className="flex items-center gap-2 text-[12px] font-medium text-[var(--color-ink-2)]">
+                        <input
+                          type="checkbox"
+                          checked={form.cobravel}
+                          onChange={e => setForm(prev => ({
+                            ...prev,
+                            cobravel: e.target.checked,
+                            status_cobranca: e.target.checked ? 'pendente' : 'nao_faturavel',
+                          }))}
+                        />
+                        Cobrável
+                      </label>
+                    )}
                   </div>
                   <div>
                     <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-ink-2)]">

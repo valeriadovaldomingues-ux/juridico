@@ -224,5 +224,33 @@ begin
   perform pg_temp.igual((select dono_id::text from clientes where id = ligada), y::text, 'empresa volta');
 end $$;
 
+-- 10. Portal: quem estava conectado precisa entrar de novo (ao unificar e ao desfazer)
+do $$
+declare x uuid; y uuid; u uuid; p jsonb; i record;
+begin
+  select * into i from ids;
+  insert into clientes(nome, cpf_cnpj) values ('Portal Ltda', '44.444.444/0001-44') returning id into x;
+  insert into clientes(nome) values ('Portal Ltda') returning id into y;
+  insert into portal_sessoes(token_hash, cliente_id, expira_em) values ('t1', x, now() + interval '1 day'), ('t2', y, now() + interval '1 day');
+  insert into portal_codigos(cliente_id, codigo_hash, expira_em) values (y, 'h1', now() + interval '1 hour');
+  p := unificacao_prever(x, y);
+  u := unificar_clientes(x, y, '{}', i.socia, p->>'codigo');
+  perform pg_temp.igual((select count(*)::text from portal_sessoes where cliente_id in (x, y) and revogada_em is null), '0', 'sessões encerradas ao unificar');
+  perform pg_temp.igual((select count(*)::text from portal_codigos where cliente_id in (x, y) and usado_em is null and invalidado_em is null), '0', 'códigos anulados');
+  insert into portal_sessoes(token_hash, cliente_id, expira_em) values ('t3', x, now() + interval '1 day');
+  perform desfazer_unificacao(u, i.socia);
+  perform pg_temp.igual((select count(*)::text from portal_sessoes where cliente_id in (x, y) and revogada_em is null), '0', 'sessões encerradas ao desfazer');
+end $$;
+
+-- 11. Arquivar só pela unificação: a equipe não consegue mexer nessas colunas direto
+alter table clientes disable row level security;
+grant select, insert, update on clientes to authenticated;
+set local role authenticated;
+select pg_temp.falha($c$update clientes set arquivado_em = now() where nome = 'Portal Ltda'$c$, 'só pela unificação');
+select pg_temp.falha($c$update clientes set substituido_por = '00000000-0000-0000-0000-00000000000f' where nome = 'Portal Ltda'$c$, 'só pela unificação');
+select pg_temp.falha($c$insert into clientes(nome, arquivado_em) values ('x', now())$c$, 'só pela unificação');
+update clientes set cidade = 'Betim' where nome = 'Portal Ltda';
+reset role;
+
 select 'TODOS OS TESTES PASSARAM' as resultado;
 rollback;

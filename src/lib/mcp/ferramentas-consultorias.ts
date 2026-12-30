@@ -118,7 +118,6 @@ export const CONSULTORIAS_ESCRITA: Ferramenta[] = [
       data: { type: 'string', description: 'AAAA-MM-DD: dia do pedido e das horas (padrão: hoje)' },
       ...PROPS_TEMPO,
       descricao_horas: { type: 'string', description: 'O que foi feito nas horas (padrão: o título)' },
-      cobravel: { type: 'boolean', description: 'Padrão: true' },
       permitir_duplicado: { type: 'boolean', description: 'Só use se o usuário confirmar que é outra consultoria, mesmo havendo uma parecida' },
       confirmar: CONFIRMAR,
     }, required: ['titulo', 'cliente_id'] },
@@ -147,7 +146,7 @@ export const CONSULTORIAS_ESCRITA: Ferramenta[] = [
         .map(c => ({ id: c.id, titulo: c.titulo, data_pedido: c.data_pedido, status: ROTULO_STATUS[c.status] ?? c.status }))
 
       const descricao = descricaoComMarca(texto(args.descricao, 4900) ?? '', null, ctx.nome)
-      const cobravel = args.cobravel === undefined ? true : Boolean(args.cobravel)
+      const cobravel = true // hora nova entra sempre como cobrada
       const resumo: Record<string, unknown> = {
         cliente: cliente.nome, titulo, area: texto(args.area, 60), situacao: ROTULO_STATUS[status as StatusConsultoria], data,
         descricao, tempo: formatarTempo(tempo.tempo.minutos), minutos: tempo.tempo.minutos, cobravel,
@@ -201,7 +200,6 @@ export const CONSULTORIAS_ESCRITA: Ferramenta[] = [
       observacoes: { type: 'string', description: 'Observações internas (opcional)' },
       data: { type: 'string', description: 'AAAA-MM-DD (padrão: hoje)' },
       ...PROPS_TEMPO,
-      cobravel: { type: 'boolean', description: 'Padrão: true' },
       permitir_duplicado: { type: 'boolean', description: 'Só use se o usuário confirmar que é outro lançamento, mesmo havendo um parecido' },
       confirmar: CONFIRMAR,
     }, required: ['consultoria_id'] },
@@ -217,7 +215,7 @@ export const CONSULTORIAS_ESCRITA: Ferramenta[] = [
       if (!c.cliente_id) throw new Error('Esta consultoria está sem cliente. Escolha o cliente na tela antes de lançar horas.')
 
       const descricao = texto(args.descricao, 300) ?? c.titulo.slice(0, 300)
-      const cobravel = args.cobravel === undefined ? true : Boolean(args.cobravel)
+      const cobravel = true // hora nova entra sempre como cobrada
       const completa = await obterConsultoria(ctx.db, id)
       const semelhantes = (completa?.horas ?? [])
         .filter(h => h.data === data && (h.minutos === tempo.tempo.minutos || h.descricao.trim().toLowerCase() === descricao.toLowerCase()))

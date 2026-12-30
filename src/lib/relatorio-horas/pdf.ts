@@ -53,7 +53,7 @@ export async function gerarRelatorioHorasPdf(r: RelatorioHoras): Promise<Uint8Ar
   }
 
   for (const l of r.linhas) {
-    const proc = wrapText(`Processo: ${l.processo ?? '—'}`, fonte, TAM, LARGURA_TEXTO)
+    const proc = wrapText(`${l.clienteAtendido ? `Empresa: ${l.clienteAtendido}  ·  ` : ''}Processo: ${l.processo ?? '—'}`, fonte, TAM, LARGURA_TEXTO)
     const ativ = wrapText(l.atividade, fonte, TAM, LARGURA_TEXTO)
     const altura = (1 + proc.length + ativ.length) * ENTRE_LINHAS + 8
     if (y - altura < MARGEM_BASE + 40) novaPagina()
