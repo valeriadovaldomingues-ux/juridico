@@ -20,5 +20,5 @@ export async function GET(req: NextRequest) {
   if (de > ate) return NextResponse.json({ error: 'A data inicial é depois da final.' }, { status: 400 })
 
   const supabase = await createClient()
-  return NextResponse.json(await buscarHoras(supabase, { clienteId, de, ate }))
+  return NextResponse.json(await buscarHoras(supabase, { clienteId, de, ate, incluirInteressado: p.get('interessado') !== '0' }))
 }

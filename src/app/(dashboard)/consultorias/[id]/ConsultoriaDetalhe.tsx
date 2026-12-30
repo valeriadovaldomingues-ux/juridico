@@ -247,9 +247,12 @@ function Horas({ consultoriaId, horas, total, eu, semCliente }: { consultoriaId:
             <input aria-label="O que foi feito" value={descricao} onChange={e => setDescricao(e.target.value)} maxLength={300} placeholder="O que foi feito (opcional; se vazio, vale o assunto da consultoria)" className={campo} />
             <input aria-label="Observações internas" value={observacoes} onChange={e => setObservacoes(e.target.value)} maxLength={2000} placeholder="Observação interna (opcional; não sai no relatório do cliente)" className={campo} />
             <div className="flex items-center justify-between gap-3 flex-wrap">
-              <label className="inline-flex items-center gap-2 text-[13px] text-[var(--color-ink)]">
-                <input type="checkbox" checked={cobravel} onChange={e => setCobravel(e.target.checked)} /> Cobrável
-              </label>
+              {/* Hora nova entra sempre como cobrada; desmarcar só na correção (ex.: lançada duas vezes). */}
+              {editando ? (
+                <label className="inline-flex items-center gap-2 text-[13px] text-[var(--color-ink)]">
+                  <input type="checkbox" checked={cobravel} onChange={e => setCobravel(e.target.checked)} /> Cobrável
+                </label>
+              ) : <span />}
               <div className="flex items-center gap-3">
                 {editando && <button onClick={limpar} className="text-[12px] font-semibold text-[var(--color-ink-3)] hover:underline">Cancelar</button>}
                 <button onClick={() => void salvar()} disabled={salvando} className="inline-flex items-center gap-2 px-4 py-2.5 bg-[var(--color-sidebar)] hover:bg-[var(--color-petrol)] text-white text-[13px] font-semibold rounded-xl disabled:opacity-50">

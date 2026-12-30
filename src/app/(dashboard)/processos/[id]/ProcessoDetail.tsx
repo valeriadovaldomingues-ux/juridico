@@ -1511,16 +1511,6 @@ function AndamentosTab({
                     </div>
                   </div>
                 )}
-
-                <label className="flex items-center gap-2 text-[12px] text-[#374151] cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={tempo.cobravel}
-                    onChange={e => setTempo(prev => ({ ...prev, cobravel: e.target.checked }))}
-                    className="rounded border-[#d1d5db]"
-                  />
-                  Conta nas horas do cliente
-                </label>
               </div>
             </div>
           )}

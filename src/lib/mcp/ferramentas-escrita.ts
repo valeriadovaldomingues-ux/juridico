@@ -621,7 +621,6 @@ export const FERRAMENTAS_ESCRITA: Ferramenta[] = [
       inicio: { type: 'string', description: 'HH:MM (alternativa à duração)' }, fim: { type: 'string', description: 'HH:MM' },
       responsavel: { type: 'string', description: 'Nome de quem trabalhou (padrão: quem está pedindo)' },
       andamento_id: { type: 'string', description: 'Id do andamento a que este tempo se refere (opcional)' },
-      cobravel: { type: 'boolean', description: 'Padrão: true' },
       permitir_duplicado: { type: 'boolean', description: 'Só use se o usuário confirmar que é outro lançamento, mesmo havendo um parecido' },
       confirmar: CONFIRMAR,
     }, required: ['descricao'] },
@@ -691,7 +690,7 @@ export const FERRAMENTAS_ESCRITA: Ferramenta[] = [
         return mesmoResp && (mesmaDesc || min === tempo.tempo.minutos)
       }).map((e: Record<string, unknown>) => ({ id: e.id, descricao: e.descricao_atividade, minutos: e.usa_duracao_manual ? e.duracao_manual_minutos : e.duracao_calculada_minutos }))
 
-      const cobravel = args.cobravel === undefined ? true : Boolean(args.cobravel)
+      const cobravel = true // hora nova entra sempre como cobrada
       const resumo: Record<string, unknown> = {
         ...(processoId ? { processo: `${proc.numero_processo ?? ''} ${proc.titulo ?? ''}`.trim() } : { cliente: clienteNome, sem_processo: 'consultoria / trabalho sem processo' }),
         data, responsavel: respNome, descricao,
